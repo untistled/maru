@@ -9,12 +9,14 @@ import {
   Output,
   SimpleChanges,
   ViewChild,
-  effect,
   inject,
   signal,
 } from '@angular/core';
 import { Editor } from '@tiptap/core';
+import Collaboration from '@tiptap/extension-collaboration';
+import * as Y from 'yjs';
 import { nodeTitle, setNodeTitle } from '../core/block-tree';
+import { bytesToBase64 } from '../core/base64';
 import { createEdge } from '../core/graph';
 import { nowIso } from '../core/ids';
 import { promoteBlock } from '../core/promote';
@@ -23,7 +25,8 @@ import type { MaruNode } from '../core/types';
 import { VaultService, type Backlink, type BlockHit } from '../services/vault.service';
 import { HistoryService } from '../workbench/history.service';
 import { createMaruEditorExtensions } from './block-schema';
-import { docToNode, nodeToDoc, type TiptapDoc } from './node-doc';
+import { docToNode, type TiptapDoc } from './node-doc';
+import { isEmptyYDoc, seedYDoc, yDocFromNode } from './yjs-node';
 
 @Component({
   selector: 'app-document-editor',
@@ -49,13 +52,14 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   readonly pickerOpen = signal(false);
   readonly pickerQuery = signal('');
   readonly pickerResults = signal<BlockHit[]>([]);
-  readonly externalChange = signal(false);
 
   private editor?: Editor;
+  private ydoc?: Y.Doc;
+  private yjsListener?: () => void;
   private readonly commands = inject(HistoryService);
   private currentNode: MaruNode | null = null;
-  private lastSavedNode: MaruNode | null = null;
-  private suppressUpdate = false;
+  private viewReady = false;
+  private loadSeq = 0;
   private saveTimer: number | null = null;
   private promoting = false;
   private backlinkSeq = 0;
@@ -63,45 +67,10 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   private pickerTimer: number | null = null;
   private pickerSeq = 0;
 
-  constructor(private readonly vault: VaultService) {
-    effect(() => {
-      const event = this.vault.lastEvent();
-      const id = this.nodeId;
-
-      if (!event || !id) {
-        return;
-      }
-
-      if (!event.paths.some((path) => path.endsWith(`${id}.json`))) {
-        return;
-      }
-
-      void this.checkExternalChange();
-    });
-  }
+  constructor(private readonly vault: VaultService) {}
 
   ngAfterViewInit(): void {
-    this.editor = new Editor({
-      element: this.editorHost.nativeElement,
-      extensions: createMaruEditorExtensions(),
-      content: {
-        type: 'doc',
-        content: [
-          {
-            type: 'block',
-            attrs: { id: null, indent: 0, collapsed: false },
-            content: [],
-          },
-        ],
-      },
-      editorProps: {
-        attributes: {
-          class: 'maru-prosemirror',
-          spellcheck: 'false',
-        },
-      },
-      onUpdate: ({ editor }) => this.onEditorUpdate(editor),
-    });
+    this.viewReady = true;
 
     if (this.nodeId) {
       void this.loadNode(this.nodeId);
@@ -116,16 +85,20 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
 
-    if (!this.editor) {
+    if (!this.viewReady) {
       return;
     }
 
-    if (this.currentNode && changes['nodeId'].previousValue) {
-      void this.saveNow();
+    void this.applyNodeChange();
+  }
+
+  private async applyNodeChange(): Promise<void> {
+    if (this.currentNode && this.editor) {
+      await this.flush();
     }
 
     if (this.nodeId) {
-      void this.loadNode(this.nodeId);
+      await this.loadNode(this.nodeId);
     } else {
       this.clearNode();
     }
@@ -133,7 +106,7 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     void this.flush();
-    this.editor?.destroy();
+    this.destroyEditor();
   }
 
   async flush(): Promise<void> {
@@ -202,6 +175,9 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
 
     const { source, promoted } = promoteBlock(node, blockId);
     const edge = createEdge({ from: node.id, to: promoted.id, type: 'expands' });
+    const oldSource = encodeNodeDoc(node);
+    const promotedDoc = encodeNodeDoc(promoted);
+    const sourceDoc = encodeNodeDoc(source);
 
     this.status.set('提升中…');
 
@@ -221,14 +197,20 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
 
+    await this.vault.writeYjs(promoted.id, promotedDoc.bytes);
+    await this.vault.writeYjs(source.id, sourceDoc.bytes);
+
     this.commands.record(
       '提升块',
       [
+        { op: 'writeYjs', name: source.id, data: oldSource.base64 },
         { op: 'writeNode', node: toNodeFile(node) },
         { op: 'deleteNode', id: promoted.id },
         { op: 'removeEdge', id: edge.id },
       ],
       [
+        { op: 'writeYjs', name: promoted.id, data: promotedDoc.base64 },
+        { op: 'writeYjs', name: source.id, data: sourceDoc.base64 },
         { op: 'restoreNode', id: promoted.id },
         { op: 'writeNode', node: toNodeFile(source) },
         { op: 'addEdge', edge },
@@ -309,43 +291,6 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     this.closePicker();
   }
 
-  async reloadFromDisk(): Promise<void> {
-    this.externalChange.set(false);
-    this.closePicker();
-
-    if (this.nodeId) {
-      await this.loadNode(this.nodeId);
-    }
-  }
-
-  async keepLocal(): Promise<void> {
-    this.externalChange.set(false);
-    await this.saveNow();
-  }
-
-  private async checkExternalChange(): Promise<void> {
-    const id = this.nodeId;
-
-    if (!id || !this.currentNode) {
-      return;
-    }
-
-    const disk = await this.vault.readNode(id);
-
-    if (!disk || this.nodeId !== id) {
-      return;
-    }
-
-    const baseline = this.lastSavedNode ?? this.currentNode;
-
-    if (stableJson(disk) === stableJson(baseline)) {
-      return;
-    }
-
-    this.externalChange.set(true);
-    this.status.set('文件已在外部更改');
-  }
-
   onTitleInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
     this.titleDraft.set(value);
@@ -359,21 +304,15 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   private onEditorUpdate(editor: Editor): void {
-    if (this.suppressUpdate || !this.currentNode) {
+    if (!this.currentNode) {
       return;
     }
 
     // Typing `((` is the quick way in: drop the two chars and open the picker.
-    if (!this.pickerOpen() && this.consumeReferenceTrigger(editor)) {
-      return;
+    if (!this.pickerOpen()) {
+      this.consumeReferenceTrigger(editor);
     }
 
-    this.currentNode = docToNode(
-      this.currentNode,
-      editor.getJSON() as unknown as TiptapDoc,
-      nowIso(),
-      this.titleDraft(),
-    );
     this.status.set('编辑中…');
     this.scheduleSave();
   }
@@ -422,25 +361,80 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   private async loadNode(id: string): Promise<void> {
+    const seq = ++this.loadSeq;
     this.status.set('载入中…');
-    this.externalChange.set(false);
+
     const node = await this.vault.readNode(id);
 
-    if (!node || this.nodeId !== id) {
+    if (!node || this.nodeId !== id || seq !== this.loadSeq) {
       return;
     }
 
+    const bytes = await this.vault.readYjs(id);
+
+    if (this.nodeId !== id || seq !== this.loadSeq) {
+      return;
+    }
+
+    const doc = new Y.Doc();
+    let seeded = !bytes;
+
+    if (bytes) {
+      Y.applyUpdate(doc, bytes);
+    }
+
+    if (!bytes || isEmptyYDoc(doc)) {
+      seedYDoc(doc, node);
+      seeded = true;
+    }
+
     this.currentNode = node;
-    this.lastSavedNode = node;
     this.titleDraft.set(nodeTitle(node));
-    this.suppressUpdate = true;
-    this.editor?.commands.setContent(nodeToDoc(node) as never);
-    queueMicrotask(() => {
-      this.suppressUpdate = false;
-      this.revealBlock(this.revealBlockId);
-    });
+    this.bindEditor(doc);
+
+    // Collaboration fires an update on first render; project once so the JSON
+    // copy converges even when the user types nothing.
+    this.scheduleSave();
+
+    if (seeded) {
+      void this.saveNow();
+    }
+
+    queueMicrotask(() => this.revealBlock(this.revealBlockId));
     this.status.set('已载入');
     void this.loadBacklinks(id);
+  }
+
+  private bindEditor(doc: Y.Doc): void {
+    this.destroyEditor();
+    this.ydoc = doc;
+    this.yjsListener = () => this.scheduleSave();
+    doc.on('update', this.yjsListener);
+    this.editorHost.nativeElement.innerHTML = '';
+
+    this.editor = new Editor({
+      element: this.editorHost.nativeElement,
+      extensions: [...createMaruEditorExtensions(), Collaboration.configure({ document: doc })],
+      editorProps: {
+        attributes: {
+          class: 'maru-prosemirror',
+          spellcheck: 'false',
+        },
+      },
+      onUpdate: ({ editor }) => this.onEditorUpdate(editor),
+    });
+  }
+
+  private destroyEditor(): void {
+    if (this.ydoc && this.yjsListener) {
+      this.ydoc.off('update', this.yjsListener);
+    }
+
+    this.editor?.destroy();
+    this.editor = undefined;
+    this.yjsListener = undefined;
+    this.ydoc?.destroy();
+    this.ydoc = undefined;
   }
 
   private async loadBacklinks(id: string): Promise<void> {
@@ -457,27 +451,12 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   private clearNode(): void {
+    this.destroyEditor();
     this.currentNode = null;
-    this.lastSavedNode = null;
     this.titleDraft.set('');
     this.backlinkSeq += 1;
     this.backlinks.set([]);
-    this.externalChange.set(false);
     this.status.set('未选择节点');
-    this.suppressUpdate = true;
-    this.editor?.commands.setContent({
-      type: 'doc',
-      content: [
-        {
-          type: 'block',
-          attrs: { id: null, indent: 0, collapsed: false },
-          content: [],
-        },
-      ],
-    } as never);
-    queueMicrotask(() => {
-      this.suppressUpdate = false;
-    });
   }
 
   private scheduleSave(): void {
@@ -492,26 +471,43 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   private async saveNow(): Promise<void> {
+    const id = this.nodeId;
     const node = this.currentNode;
-    if (!node) {
+    const doc = this.ydoc;
+    const editor = this.editor;
+
+    if (!id || !node || !doc || !editor) {
       return;
     }
 
-    if (this.externalChange()) {
-      this.status.set('有外部修改，请先选择');
-      return;
-    }
+    const json = editor.getJSON() as unknown as TiptapDoc;
+    const bytes = Y.encodeStateAsUpdate(doc);
 
     this.status.set('保存中…');
-    const summary = await this.vault.writeNode(node);
+
+    const savedDoc = await this.vault.writeYjs(id, bytes);
+
+    if (!savedDoc) {
+      this.status.set('保存失败');
+      return;
+    }
+
+    const projected = docToNode(node, json, nowIso(), this.titleDraft());
+
+    if (this.nodeId === id) {
+      this.currentNode = projected;
+    }
+
+    const summary = await this.vault.writeNode(projected);
 
     if (!summary) {
       this.status.set('保存失败');
       return;
     }
 
-    this.lastSavedNode = node;
-    this.status.set('已保存');
+    if (this.nodeId === id) {
+      this.status.set('已保存');
+    }
   }
 
   /** Search can land on a block, not just a node: scroll there and wash it. */
@@ -534,15 +530,11 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   }
 }
 
-/** Rust writes JSON with sorted keys; compare values, not key order. */
-function stableJson(value: unknown): string {
-  return JSON.stringify(value, (_key, current: unknown) => {
-    if (current && typeof current === 'object' && !Array.isArray(current)) {
-      return Object.fromEntries(
-        Object.entries(current as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)),
-      );
-    }
+/** Encodes a node's projected tree as a fresh Y.Doc, for seeding or undo. */
+function encodeNodeDoc(node: MaruNode): { bytes: Uint8Array; base64: string } {
+  const doc = yDocFromNode(node);
+  const bytes = Y.encodeStateAsUpdate(doc);
+  doc.destroy();
 
-    return current;
-  });
+  return { bytes, base64: bytesToBase64(bytes) };
 }

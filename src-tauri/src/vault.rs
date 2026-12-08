@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -76,6 +77,7 @@ pub enum VaultOp {
     ClearNodePositions,
     DeleteNode { id: String },
     RestoreNode { id: String },
+    WriteYjs { name: String, data: String },
 }
 
 #[derive(Debug, Serialize)]
@@ -147,11 +149,25 @@ fn empty_graph() -> Value {
 }
 
 fn ensure_vault_dirs(root: &Path) -> Result<(), String> {
-    for relative in [NODES_DIR, "attachments", ".maru/journal", ".maru/backups"] {
+    for relative in [
+        NODES_DIR,
+        "attachments",
+        ".maru/journal",
+        ".maru/backups",
+        ".maru/yjs",
+    ] {
         fs::create_dir_all(root.join(relative)).map_err(|error| error.to_string())?;
     }
 
     Ok(())
+}
+
+fn yjs_path(root: &Path, name: &str) -> Result<PathBuf, String> {
+    if name != "meta" && !valid_id(name) {
+        return Err(format!("Invalid yjs doc name: {name}"));
+    }
+
+    Ok(root.join(META_DIR).join("yjs").join(format!("{name}.bin")))
 }
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -878,6 +894,23 @@ pub fn restore_snapshot_at(root: &Path, date: &str) -> Result<(), String> {
         let _ = fs::copy(graph_path(root), safety.join(GRAPH_FILE));
     }
 
+    let current_yjs = root.join(META_DIR).join("yjs");
+
+    if current_yjs.exists() {
+        fs::create_dir_all(safety.join("yjs")).map_err(|error| error.to_string())?;
+
+        for entry in fs::read_dir(&current_yjs).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let path = entry.path();
+
+            if path.extension().and_then(|ext| ext.to_str()) == Some("bin")
+                && let Some(name) = path.file_name()
+            {
+                let _ = fs::copy(&path, safety.join("yjs").join(name));
+            }
+        }
+    }
+
     let current_nodes = root.join(NODES_DIR);
 
     if current_nodes.exists() {
@@ -905,6 +938,33 @@ pub fn restore_snapshot_at(root: &Path, date: &str) -> Result<(), String> {
                 && let Some(name) = entry.path().file_name()
             {
                 fs::copy(entry.path(), current_nodes.join(name))
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+    }
+
+    fs::create_dir_all(&current_yjs).map_err(|error| error.to_string())?;
+
+    if current_yjs.exists() {
+        for entry in fs::read_dir(&current_yjs).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+
+            if entry.path().extension().and_then(|ext| ext.to_str()) == Some("bin") {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+
+    let source_yjs = source.join("yjs");
+
+    if source_yjs.exists() {
+        for entry in fs::read_dir(source_yjs).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+
+            if entry.path().extension().and_then(|ext| ext.to_str()) == Some("bin")
+                && let Some(name) = entry.path().file_name()
+            {
+                fs::copy(entry.path(), current_yjs.join(name))
                     .map_err(|error| error.to_string())?;
             }
         }
@@ -965,6 +1025,12 @@ pub fn purge_deleted_at(root: &Path, older_than_days: u32) -> Result<usize, Stri
             fs::remove_file(&path).map_err(|error| error.to_string())?;
 
             if !id.is_empty() {
+                if let Ok(yjs) = yjs_path(root, &id)
+                    && yjs.exists()
+                {
+                    let _ = fs::remove_file(yjs);
+                }
+
                 removed_ids.push(id);
             }
         }
@@ -1035,6 +1101,25 @@ pub fn ensure_daily_snapshot(root: &Path) -> Result<bool, String> {
 
             if let Some(name) = path.file_name() {
                 let _ = fs::copy(&path, target.join(NODES_DIR).join(name));
+            }
+        }
+    }
+
+    let yjs_dir = root.join(META_DIR).join("yjs");
+
+    if yjs_dir.exists() {
+        fs::create_dir_all(target.join("yjs")).map_err(|error| error.to_string())?;
+
+        for entry in fs::read_dir(&yjs_dir).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let path = entry.path();
+
+            if path.extension().and_then(|value| value.to_str()) != Some("bin") {
+                continue;
+            }
+
+            if let Some(name) = path.file_name() {
+                let _ = fs::copy(&path, target.join("yjs").join(name));
             }
         }
     }
@@ -1387,6 +1472,11 @@ fn journal_descriptor(op: &VaultOp) -> Value {
         VaultOp::ClearNodePositions => json!({ "op": "clearNodePositions" }),
         VaultOp::DeleteNode { id } => json!({ "op": "deleteNode", "id": id }),
         VaultOp::RestoreNode { id } => json!({ "op": "restoreNode", "id": id }),
+        VaultOp::WriteYjs { name, data } => json!({
+            "op": "writeYjs",
+            "name": name,
+            "bytes": data.len(),
+        }),
     }
 }
 
@@ -1510,6 +1600,12 @@ fn validate_ops(root: &Path, ops: &[VaultOp]) -> Result<(), String> {
                 if !node_path(root, id)?.exists() {
                     return Err(format!("Unknown node: {id}"));
                 }
+            }
+            VaultOp::WriteYjs { name, data } => {
+                yjs_path(root, name)?;
+                BASE64
+                    .decode(data.as_bytes())
+                    .map_err(|error| format!("Invalid yjs payload: {error}"))?;
             }
         }
     }
@@ -1636,6 +1732,14 @@ fn execute_ops(
 
                 node["updatedAt"] = Value::String(at.to_string());
                 summaries.push(write_node_at(root, &node, writes)?);
+            }
+            VaultOp::WriteYjs { name, data } => {
+                let path = yjs_path(root, name)?;
+                let bytes = BASE64
+                    .decode(data.as_bytes())
+                    .map_err(|error| error.to_string())?;
+
+                atomic_write(&path, &bytes)?;
             }
         }
     }
@@ -2024,6 +2128,29 @@ pub fn read_text_file(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
+pub fn read_yjs(name: String, state: State<'_, VaultState>) -> Result<Option<String>, String> {
+    let root = active_root(&state)?;
+    let path = yjs_path(&root, &name)?;
+
+    match fs::read(&path) {
+        Ok(bytes) => Ok(Some(BASE64.encode(bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+pub fn write_yjs(name: String, data: String, state: State<'_, VaultState>) -> Result<(), String> {
+    let root = active_root(&state)?;
+    let path = yjs_path(&root, &name)?;
+    let bytes = BASE64
+        .decode(data.as_bytes())
+        .map_err(|error| error.to_string())?;
+
+    atomic_write(&path, &bytes)
+}
+
+#[tauri::command]
 pub fn read_journal(
     limit: Option<usize>,
     state: State<'_, VaultState>,
@@ -2376,11 +2503,12 @@ mod tests {
             { "op": "setNodePosition", "id": id.clone(), "position": { "x": 1, "y": 2 } },
             { "op": "clearNodePositions" },
             { "op": "deleteNode", "id": id.clone() },
-            { "op": "restoreNode", "id": id.clone() }
+            { "op": "restoreNode", "id": id.clone() },
+            { "op": "writeYjs", "name": "meta", "data": "" }
         ]))
         .unwrap();
 
-        assert_eq!(ops.len(), 11);
+        assert_eq!(ops.len(), 12);
         assert!(matches!(ops[0], VaultOp::WriteNode { .. }));
         assert!(matches!(ops[1], VaultOp::AddEdge { .. }));
         assert!(matches!(ops[2], VaultOp::SetNodeStatus { .. }));
@@ -2392,6 +2520,7 @@ mod tests {
         assert!(matches!(ops[8], VaultOp::ClearNodePositions));
         assert!(matches!(ops[9], VaultOp::DeleteNode { .. }));
         assert!(matches!(ops[10], VaultOp::RestoreNode { .. }));
+        assert!(matches!(ops[11], VaultOp::WriteYjs { .. }));
     }
 
     #[test]
@@ -3113,6 +3242,7 @@ mod tests {
         )
         .unwrap();
 
+        atomic_write(&yjs_path(&root, &first).unwrap(), b"doc-first").unwrap();
         assert!(ensure_daily_snapshot(&root).unwrap());
 
         let snapshots = list_snapshots_at(&root).unwrap();
@@ -3137,6 +3267,10 @@ mod tests {
         assert_eq!(manifest.nodes.len(), 1);
         assert_eq!(manifest.nodes[0].id, first);
         assert!(!node_path(&root, &second).unwrap().exists());
+        assert_eq!(
+            fs::read(yjs_path(&root, &first).unwrap()).unwrap(),
+            b"doc-first"
+        );
 
         let safety = fs::read_dir(backups_dir(&root))
             .unwrap()
@@ -3179,15 +3313,51 @@ mod tests {
         )
         .unwrap();
 
+        atomic_write(&yjs_path(&root, &deleted).unwrap(), b"deleted-doc").unwrap();
+
         assert_eq!(purge_deleted_at(&root, 7).unwrap(), 0);
         assert!(node_path(&root, &deleted).unwrap().exists());
 
         assert_eq!(purge_deleted_at(&root, 0).unwrap(), 1);
         assert!(!node_path(&root, &deleted).unwrap().exists());
+        assert!(!yjs_path(&root, &deleted).unwrap().exists());
         assert!(node_path(&root, &kept).unwrap().exists());
 
         let manifest = manifest_at(&root).unwrap();
         assert_eq!(manifest.nodes.len(), 1);
         assert_eq!(manifest.nodes[0].id, kept);
+    }
+
+    #[test]
+    fn rejects_invalid_yjs_doc_names() {
+        let root = Path::new("vault");
+
+        assert!(yjs_path(root, &test_id()).is_ok());
+        assert!(yjs_path(root, "meta").is_ok());
+        assert!(yjs_path(root, "../evil").is_err());
+    }
+
+    #[test]
+    fn applies_yjs_writes() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let data = BASE64.encode([1u8, 2, 3]);
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::WriteYjs {
+                name: "meta".to_string(),
+                data,
+            }],
+            &writes,
+        )
+        .unwrap();
+
+        assert_eq!(
+            fs::read(yjs_path(&root, "meta").unwrap()).unwrap(),
+            vec![1, 2, 3]
+        );
     }
 }

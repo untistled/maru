@@ -27,6 +27,8 @@ pub fn run() {
             vault::vault_root,
             vault::export_markdown,
             vault::read_text_file,
+            vault::read_yjs,
+            vault::write_yjs,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

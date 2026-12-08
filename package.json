@@ -23,6 +23,7 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-collaboration": "^3.35.2",
     "@tiptap/extension-document": "^3.35.2",
     "@tiptap/extension-link": "^3.35.2",
     "@tiptap/extension-placeholder": "^3.35.2",
@@ -30,7 +31,9 @@
     "@tiptap/starter-kit": "^3.35.2",
     "fractional-indexing": "^4.0.0",
     "rxjs": "~7.8.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "y-prosemirror": "^1.3.7",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@angular/build": "^22.3.0",

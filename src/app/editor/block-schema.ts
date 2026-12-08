@@ -497,6 +497,7 @@ export function createMaruEditorExtensions() {
       codeBlock: false,
       horizontalRule: false,
       trailingNode: false,
+      undoRedo: false,
       link: {
         openOnClick: false,
         autolink: true,

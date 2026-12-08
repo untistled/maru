@@ -87,14 +87,6 @@
     </div>
   }
 
-  @if (externalChange()) {
-    <div class="doc-editor-conflict">
-      <span>文件在 Maru 之外被修改了。</span>
-      <button type="button" (click)="reloadFromDisk()">重新载入</button>
-      <button type="button" (click)="keepLocal()">保留本地</button>
-    </div>
-  }
-
   <div #editorHost class="doc-editor-host" [class.hidden]="!nodeId"></div>
 
   @if (backlinks().length) {

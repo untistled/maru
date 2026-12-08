@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { createNode, nodeTitle } from '../core/block-tree';
+import { bytesToBase64, base64ToBytes } from '../core/base64';
 import { nodeToMarkdown } from '../core/export';
 import { fromNodeFile, toNodeFile } from '../core/serialization';
 import type { JournalEntry } from '../core/journal';
@@ -43,7 +44,8 @@ export type VaultOp =
   | { op: 'setNodePosition'; id: string; position: { x: number; y: number } | null }
   | { op: 'clearNodePositions' }
   | { op: 'deleteNode'; id: string }
-  | { op: 'restoreNode'; id: string };
+  | { op: 'restoreNode'; id: string }
+  | { op: 'writeYjs'; name: string; data: string };
 
 export interface ApplyResult {
   txId: string;
@@ -283,6 +285,23 @@ export class VaultService {
     }
 
     return this.run(() => invoke<string>('read_text_file', { path }));
+  }
+
+  async readYjs(name: string): Promise<Uint8Array | null> {
+    if (!this.isTauri) {
+      return null;
+    }
+
+    const encoded = await this.run(() => invoke<string | null>('read_yjs', { name }));
+    return encoded ? base64ToBytes(encoded) : null;
+  }
+
+  async writeYjs(name: string, data: Uint8Array): Promise<boolean> {
+    if (!this.isTauri) {
+      return false;
+    }
+
+    return this.runVoid(() => invoke<void>('write_yjs', { name, data: bytesToBase64(data) }));
   }
 
   async listSnapshots(): Promise<SnapshotInfo[]> {

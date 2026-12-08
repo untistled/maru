@@ -86,9 +86,9 @@ bunx tauri build --bundles appimage,deb
 - [x] Node / graph 序列化与校验。
 - [x] 25 个 core 单测。
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
-- [x] 28 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理）。
+- [x] 30 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
-- [x] core 27 + import 6 + export 2 + editor 8 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + demo 1 + shell 1 = 83 个前端单测。
+- [x] core 27 + import 6 + base64 1 + yjs 3 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + demo 1 + shell 1 = 88 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
 - [x] 线索 breadcrumb + 同层岔路下拉 + 返回。
 - [x] 关联节点创建（`relates` / `opposes` / `answers` / `cites`）。
@@ -108,7 +108,7 @@ bunx tauri build --bundles appimage,deb
 - [x] 反向链接：文档底部显示引用它的节点，点击跳转。
 - [x] 块引用 picker：工具栏或输入 `((`，搜索块并插入引用原子。
 - [x] 每日快照：`.maru/backups/YYYY-MM-DD/`，保留 7 天。
-- [x] 外部修改检测：文档在 Maru 外被改时提示"重新载入 / 保留本地"，选择前不自动保存。
+- [x] 外部编辑处理：JSON 成为投影后不再做冲突检测；外部内容统一走导入。
 - [x] 块拖拽（整棵子树移动）与折叠（点击圆点 / `Mod-.`），折叠只隐藏、块仍在文档里。
 - [x] Atlas 相机：滚轮缩放（以光标为中心）、拖拽平移、适合窗口；相机存进 `graph.views`。
 - [x] Atlas 自由布局：拖动节点写入 `graph.nodes[id].position`；“重排”回到聚类。
@@ -122,6 +122,7 @@ bunx tauri build --bundles appimage,deb
 - [x] 设置面板：快照列表与恢复、立即备份、清理 tombstone。
 - [x] 外部编辑冲突提示：重新载入 / 保留本地。
 - [x] WAL 事务重放：每次写入先落 `.maru/journal/wal.jsonl`（含全文），打开 vault 时重放未提交事务并提示。
+- [x] 文本 Y.Doc 化：编辑器绑定 Y.Doc，`.bin` 原子持久化，JSON 变投影；快照/恢复包含 `.bin`。
 - [ ] App settings / 单篇历史 / 应用内快照恢复。
 - [x] 命令层撤销：新建 / 停泊 / 提升 / 恢复可 `Ctrl+Z` / `Ctrl+Shift+Z`（编辑器内仍用 TipTap 撤销）。
 - [x] 节点 tombstone：删除保留文件，manifest / 搜索 / 视图统一过滤。
@@ -148,11 +149,11 @@ Vault spike 的 Editor tab 现在就是真实 TipTap 编辑器：
 - 标题 = root block；编辑器编辑 root 的 children。
 - 扁平的 `indent` 列表 ↔ 域模型的 `parentId` / fractional `order` 双向转换。
 - `Enter` 新建块，`Tab` / `Shift+Tab` 缩进，`Backspace` 合并；中文 IME 已手动通过。
-- 600ms 防抖自动保存：写 `nodes/<id>.json` + 追加 journal。
+- 600ms 防抖自动保存：先写 `.maru/yjs/<id>.bin`，再投影到 `nodes/<id>.json`。
 - 块被删除时不是硬删，而是写 `deletedAt` tombstone。
 - `inline` 保存 TipTap inline JSON（marks / block refs / node links）；`content` 保存纯文本，供搜索。
 - 切换 Editor → JSON 前会先 flush 保存。
-- 8 个 Node↔doc 转换测试；前端总计 60 tests。
+- 8 个 Node↔doc 转换测试 + 1 个编辑器装配测试；前端总计 88 tests。
 
 ## M1 真实 Flow
 
@@ -218,7 +219,7 @@ bunx tauri dev
 - `Ctrl+K` 结果现在显示标题、块内容 snippet，并标注来自“块”。
 - 结果按节点去重，标题命中优先；当前点击仍跳到节点，块级定位后置。
 - 索引只跟随 Maru 自己的写入；外部手改文件后，重新打开 vault 才会重建。外部编辑冲突提示后续一起处理。
-- 28 个 Rust 测试，包含中文标题、块内容、两字查询回退和空结果。
+- 30 个 Rust 测试，包含中文标题、块内容、两字查询回退和空结果。
 
 ![Flow FTS search](design/screenshots/flow-search.png)
 
@@ -228,7 +229,7 @@ bunx tauri dev
 - **Tauri 2**：离线桌面壳，Rust 侧后续接文件、索引和导出。
 - **Bun 1.4**：包管理器与脚本运行器；目前 `ng serve` / `ng build` / Vitest 都正常。
 - **TipTap（ProseMirror）**：M0 spike 已接入；M1 接真实块外壳、持久化和 Document peek。
-- **Yjs**：M4 作为同步层接入；v1 先用 JSON + journal 做本地真相。
+- **Yjs**：文本真相已迁到每个 Node 的 Y.Doc（`.maru/yjs/`），`nodes/*.json` 是投影；A1 文件同步进行中。
 - **SQLite FTS5**：搜索索引位于 `.maru/index.sqlite`；中文使用 trigram，两字查询回退 LIKE。
 
 ## 快速开始
@@ -290,7 +291,7 @@ docs/                     产品概览、路线图与 ADR
 - **Node = 一棵块树的根**：根块是标题，子块是文档；把块提升为 Node 时 ID 不变，已有块引用不断。
 - **v1 实时格式**：每个 Node 一个 JSON 块文档 + append-only journal；Markdown 做导入导出。
 - **编辑器**：TipTap/ProseMirror 做内核，Maru 自写块外壳（拖拽、折叠、缩进线、块引用、提升）。
-- **Yjs**：M4 同步层；v1 不联网。
+- **Yjs**：每个 Node 一个 Y.Doc；JSON 是投影；同步层按 A1 推进。
 - **视觉**：墨纸 · 円。暖纸、墨色、发丝线、衬线阅读字体、enso 焦点环、线索珠链、水彩聚类、页边反向链接。
 - **主题**：Paper（默认，暖白）/ Ink（暖炭暗色）；不用纯白纯黑，不高饱和。
 
