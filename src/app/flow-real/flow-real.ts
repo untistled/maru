@@ -8,8 +8,10 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { open } from '@tauri-apps/plugin-dialog';
 import { createNode } from '../core/block-tree';
 import { createEdge } from '../core/graph';
+import { ensureUniqueNodeId, jsonToNode, markdownToNode } from '../core/import';
 import { toNodeFile } from '../core/serialization';
 import type { EdgeType } from '../core/types';
 import { DocumentEditor } from '../editor/document-editor';
@@ -55,6 +57,8 @@ export class FlowReal implements OnInit {
   readonly searchResults = signal<SearchHit[]>([]);
   readonly searching = signal(false);
   readonly revealBlockId = signal<string | null>(null);
+  readonly takeawayOpen = signal(false);
+  readonly takeawayDraft = signal('');
   private searchTimer: number | null = null;
   private searchSeq = 0;
 
@@ -295,6 +299,59 @@ export class FlowReal implements OnInit {
     }
   }
 
+  async importFile(): Promise<void> {
+    if (!this.vault.isTauri) {
+      return;
+    }
+
+    const selected = await open({
+      multiple: false,
+      title: '导入 Markdown 或 JSON',
+      filters: [
+        { name: 'Maru', extensions: ['md', 'markdown', 'json'] },
+        { name: 'Markdown', extensions: ['md', 'markdown'] },
+        { name: 'JSON', extensions: ['json'] },
+      ],
+    });
+
+    if (!selected || Array.isArray(selected)) {
+      return;
+    }
+
+    const text = await this.vault.readTextFile(selected);
+
+    if (text === null) {
+      return;
+    }
+
+    try {
+      const extension = selected.split('.').pop()?.toLowerCase();
+      const parsed = extension === 'json' ? jsonToNode(text) : markdownToNode(text);
+      const node = ensureUniqueNodeId(
+        parsed,
+        new Set(this.vault.nodes().map((candidate) => candidate.id)),
+      );
+
+      const result = await this.vault.apply(
+        [{ op: 'writeNode', node: toNodeFile(node) }],
+        'node.import',
+      );
+
+      if (!result) {
+        return;
+      }
+
+      this.commands.record(
+        '导入',
+        [{ op: 'deleteNode', id: node.id }],
+        [{ op: 'restoreNode', id: node.id }],
+      );
+      this.focus(node.id, 'replace');
+    } catch (error) {
+      this.vault.error.set(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   async newChild(): Promise<void> {
     await this.createLinked('expands', '未命名想法');
   }
@@ -418,6 +475,21 @@ export class FlowReal implements OnInit {
   historyClick(index: number): void {
     this.closeOverlays();
     this.store.historyClick(index);
+  }
+
+  toggleTakeaway(): void {
+    if (!this.vault.graph()?.threads?.length) {
+      return;
+    }
+
+    this.closeOverlays();
+    this.takeawayDraft.set(this.store.takeaway());
+    this.takeawayOpen.set(true);
+  }
+
+  async saveTakeaway(): Promise<void> {
+    await this.store.saveTakeaway(this.takeawayDraft());
+    this.takeawayOpen.set(false);
   }
 
   async undo(): Promise<void> {
@@ -707,7 +779,8 @@ export class FlowReal implements OnInit {
         this.historyOpen() ||
         this.relationOpen() ||
         this.assocOpen() ||
-        this.searchOpen()
+        this.searchOpen() ||
+        this.takeawayOpen()
       ) {
         this.docOpen.set(false);
         this.parkOpen.set(false);
@@ -715,6 +788,7 @@ export class FlowReal implements OnInit {
         this.relationOpen.set(false);
         this.assocOpen.set(false);
         this.searchOpen.set(false);
+        this.takeawayOpen.set(false);
         event.preventDefault();
       }
       return;
@@ -787,6 +861,7 @@ export class FlowReal implements OnInit {
     this.relationOpen.set(false);
     this.assocOpen.set(false);
     this.searchOpen.set(false);
+    this.takeawayOpen.set(false);
   }
 
   private neighbors(direction: 'in' | 'out'): NodeSummary[] {

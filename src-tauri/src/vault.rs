@@ -1805,6 +1805,18 @@ pub fn export_markdown(path: String, contents: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn read_text_file(path: String) -> Result<String, String> {
+    let target = Path::new(&path);
+    let metadata = fs::metadata(target).map_err(|error| error.to_string())?;
+
+    if metadata.len() > 5 * 1024 * 1024 {
+        return Err("File is too large to import (5 MB limit)".to_string());
+    }
+
+    fs::read_to_string(target).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn read_journal(
     limit: Option<usize>,
     state: State<'_, VaultState>,

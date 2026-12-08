@@ -88,7 +88,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
 - [x] 26 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
-- [x] core 27 + export 2 + editor 8 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + workbench 7 + demo 1 + shell 1 = 75 个前端单测。
+- [x] core 27 + import 6 + export 2 + editor 8 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + demo 1 + shell 1 = 83 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
 - [x] 线索 breadcrumb + 同层岔路下拉 + 返回。
 - [x] 关联节点创建（`relates` / `opposes` / `answers` / `cites`）。
@@ -116,6 +116,9 @@ bunx tauri build --bundles appimage,deb
 - [x] 具名保存视图：保存当前镜头与相机，点击应用，可删除。
 - [x] 搜索结果直接跳到块：展开文档、滚动到块并短暂高亮。
 - [x] Markdown 导出：嵌套列表 + frontmatter，块引用原样保留。
+- [x] 导入 Markdown / JSON：嵌套列表、frontmatter、`((块引))`、块 ID 冲突重映射。
+- [x] 全局快速捕捉：`Ctrl+Shift+N`，创建一个孤立想法并聚焦。
+- [x] 线索沉淀：把当前线索总结成一句话，显示在线索栏。
 - [x] 外部编辑冲突提示：重新载入 / 保留本地。
 - [x] WAL 事务重放：每次写入先落 `.maru/journal/wal.jsonl`（含全文），打开 vault 时重放未提交事务并提示。
 - [ ] App settings / 单篇历史 / 应用内快照恢复。
@@ -224,7 +227,7 @@ bunx tauri dev
 - **Tauri 2**：离线桌面壳，Rust 侧后续接文件、索引和导出。
 - **Bun 1.4**：包管理器与脚本运行器；目前 `ng serve` / `ng build` / Vitest 都正常。
 - **TipTap（ProseMirror）**：M0 spike 已接入；M1 接真实块外壳、持久化和 Document peek。
-- **Yjs**：M3 作为同步层接入；v1 先用 JSON + journal 做本地真相。
+- **Yjs**：M4 作为同步层接入；v1 先用 JSON + journal 做本地真相。
 - **SQLite FTS5**：搜索索引位于 `.maru/index.sqlite`；中文使用 trigram，两字查询回退 LIKE。
 
 ## 快速开始
@@ -286,7 +289,7 @@ docs/                     产品概览、路线图与 ADR
 - **Node = 一棵块树的根**：根块是标题，子块是文档；把块提升为 Node 时 ID 不变，已有块引用不断。
 - **v1 实时格式**：每个 Node 一个 JSON 块文档 + append-only journal；Markdown 做导入导出。
 - **编辑器**：TipTap/ProseMirror 做内核，Maru 自写块外壳（拖拽、折叠、缩进线、块引用、提升）。
-- **Yjs**：M3 同步层；v1 不联网。
+- **Yjs**：M4 同步层；v1 不联网。
 - **视觉**：墨纸 · 円。暖纸、墨色、发丝线、衬线阅读字体、enso 焦点环、线索珠链、水彩聚类、页边反向链接。
 - **主题**：Paper（默认，暖白）/ Ink（暖炭暗色）；不用纯白纯黑，不高饱和。
 
@@ -297,8 +300,8 @@ docs/                     产品概览、路线图与 ADR
 | M0   | Tauri + Angular、视觉壳、TipTap spike、5k canvas spike、中文 IME / 打包验证          |
 | M1   | Node/Block 数据层、Flow、TipTap 块编辑器 v1、journal/撤销/自动保存                   |
 | M2   | Atlas（第一版已完成）+ FTS5 搜索（已完成）、自由布局、块引用/反向链接、Markdown 导出 |
-| M3   | 线索蒸馏、问题视图、全局快速捕捉、Yjs 同步层、导入                                   |
-| M4   | 引导、性能、更新、签名、发布                                                         |
+| M3   | 线索蒸馏、问题视图、全局快速捕捉、导入（均已完成）                                   |
+| M4   | Yjs 同步层、离线队列、引导、性能、更新、签名、发布                                   |
 
 ## M0 已知限制
 

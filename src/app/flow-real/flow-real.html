@@ -64,6 +64,7 @@
         >
           历史
         </button>
+        <button type="button" class="ghost-btn" (click)="toggleTakeaway()">沉淀</button>
         <button
           type="button"
           class="icon-btn"
@@ -94,6 +95,7 @@
         >
           ↧
         </button>
+        <button type="button" class="ghost-btn" (click)="importFile()">导入</button>
         <button type="button" class="ghost-btn" (click)="openVault()">切换 Vault</button>
         <button type="button" class="icon-btn" (click)="toggleSearch()" title="搜索 (Ctrl+K)">
           ⌕
@@ -402,6 +404,12 @@
             </select>
           }
 
+          @if (store.takeaway()) {
+            <span class="thread-takeaway" [title]="store.takeaway()">
+              沉淀 · {{ store.takeaway() }}
+            </span>
+          }
+
           <button
             type="button"
             class="crumb-back"
@@ -415,6 +423,22 @@
       </section>
 
       <div class="scrim" [class.show]="docOpen()" (click)="docOpen.set(false)"></div>
+
+      @if (takeawayOpen()) {
+        <div class="takeaway-popover">
+          <div class="pop-kicker">线索沉淀</div>
+          <textarea
+            class="takeaway-input"
+            [value]="takeawayDraft()"
+            placeholder="这条线索最后留下了什么？"
+            (input)="takeawayDraft.set($any($event.target).value)"
+          ></textarea>
+          <div class="takeaway-actions">
+            <button type="button" class="ghost-btn" (click)="saveTakeaway()">保存</button>
+            <button type="button" class="ghost-btn" (click)="takeawayOpen.set(false)">取消</button>
+          </div>
+        </div>
+      }
 
       <aside class="doc-panel" [class.open]="docOpen()">
         @if (docOpen()) {

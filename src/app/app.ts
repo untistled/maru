@@ -1,4 +1,12 @@
-import { AfterViewInit, Component, inject, signal } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  HostListener,
+  ViewChild,
+  inject,
+  signal,
+} from '@angular/core';
 import { AtlasReal } from './atlas-real/atlas-real';
 import { CanvasSpike } from './canvas-spike/canvas-spike';
 import { EditorSpike } from './editor-spike/editor-spike';
@@ -6,6 +14,7 @@ import { FlowReal } from './flow-real/flow-real';
 import { initMaruMockup } from './maru-mockup';
 import { VaultSpike } from './vault-spike/vault-spike';
 import { VaultService } from './services/vault.service';
+import { CaptureService } from './workbench/capture.service';
 import { WorkbenchStore } from './workbench/workbench.store';
 
 @Component({
@@ -17,6 +26,10 @@ import { WorkbenchStore } from './workbench/workbench.store';
 export class App implements AfterViewInit {
   readonly store = inject(WorkbenchStore);
   readonly vault = inject(VaultService);
+  readonly capture = inject(CaptureService);
+
+  @ViewChild('captureInput')
+  private captureInput?: ElementRef<HTMLInputElement>;
 
   readonly spike = signal(new URLSearchParams(window.location.search).get('spike') ?? '');
 
@@ -34,6 +47,18 @@ export class App implements AfterViewInit {
   ngAfterViewInit(): void {
     if (this.mockup()) {
       initMaruMockup();
+    }
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'n') {
+      event.preventDefault();
+      this.capture.toggle();
+
+      if (this.capture.open()) {
+        window.setTimeout(() => this.captureInput?.nativeElement.focus(), 0);
+      }
     }
   }
 }

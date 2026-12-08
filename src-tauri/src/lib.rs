@@ -22,6 +22,7 @@ pub fn run() {
             vault::reindex_vault,
             vault::vault_root,
             vault::export_markdown,
+            vault::read_text_file,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

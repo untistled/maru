@@ -1,4 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { setThreadTakeaway } from '../core/graph';
 import { newUlid, nowIso } from '../core/ids';
 import type { LastPlace, Thread, ThreadStep } from '../core/types';
 import { VaultService, type NodeSummary } from '../services/vault.service';
@@ -43,6 +44,8 @@ export class WorkbenchStore {
     const id = this.focusId();
     return id ? (this.nodeMap().get(id) ?? null) : null;
   });
+
+  readonly takeaway = computed(() => this.vault.graph()?.threads?.[0]?.takeaway ?? '');
 
   /** Degree over every edge, once — Atlas used to rescan the edge list per node. */
   readonly degreeMap = computed(() => {
@@ -202,6 +205,23 @@ export class WorkbenchStore {
     this.history.set([]);
     this.historyIndex.set(-1);
     this.ensureFocus();
+  }
+
+  /** Distils the current thread into a one-line takeaway. */
+  async saveTakeaway(text: string): Promise<void> {
+    const graph = this.vault.graph();
+    const thread = graph?.threads?.[0];
+
+    if (!graph || !thread) {
+      return;
+    }
+
+    const updated = setThreadTakeaway(thread, text.trim());
+
+    await this.vault.apply(
+      [{ op: 'setThreads', threads: [updated, ...graph.threads.slice(1)] }],
+      'thread.takeaway',
+    );
   }
 
   private restoreSession(): void {

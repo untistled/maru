@@ -272,6 +272,14 @@ export class VaultService {
     );
   }
 
+  async readTextFile(path: string): Promise<string | null> {
+    if (!this.isTauri) {
+      return null;
+    }
+
+    return this.run(() => invoke<string>('read_text_file', { path }));
+  }
+
   async readGraph(): Promise<GraphFile | null> {
     if (!this.isTauri) {
       return null;

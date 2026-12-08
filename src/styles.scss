@@ -187,6 +187,60 @@ button:focus-visible {
   background: var(--surface-2);
 }
 
+.capture-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(43, 42, 38, 0.12);
+  backdrop-filter: blur(2px);
+}
+
+.capture-box {
+  position: fixed;
+  top: 18vh;
+  left: 50%;
+  z-index: 81;
+  width: min(560px, calc(100vw - 48px));
+  padding: 16px 18px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  transform: translateX(-50%);
+}
+
+.capture-kicker {
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.capture-input {
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 20px;
+  outline: none;
+}
+
+.capture-input:focus {
+  border-color: var(--moss);
+}
+
+.capture-hint {
+  margin-top: 8px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+}
+
 /* ============================================================
    Top bar
    ============================================================ */

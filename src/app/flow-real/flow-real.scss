@@ -445,3 +445,54 @@
   font-family: var(--sans);
   font-size: 10px;
 }
+
+.thread-takeaway {
+  max-width: 34%;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.takeaway-popover {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  z-index: 20;
+  width: min(440px, calc(100vw - 64px));
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  transform: translateX(-50%);
+}
+
+.takeaway-input {
+  width: 100%;
+  min-height: 72px;
+  padding: 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+  resize: vertical;
+}
+
+.takeaway-input:focus {
+  border-color: var(--moss);
+}
+
+.takeaway-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 8px;
+}
