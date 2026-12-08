@@ -14,6 +14,7 @@ import type {
   NodeFile,
   NodeKind,
   NodeStatus,
+  SavedView,
   Thread,
 } from '../core/types';
 
@@ -37,7 +38,8 @@ export type VaultOp =
   | { op: 'removeEdge'; id: string }
   | { op: 'setNodeStatus'; id: string; status: NodeStatus }
   | { op: 'setThreads'; threads: Thread[] }
-  | { op: 'setLastPlace'; place: LastPlace };
+  | { op: 'setLastPlace'; place: LastPlace }
+  | { op: 'setViews'; views: SavedView[] };
 
 export interface ApplyResult {
   txId: string;

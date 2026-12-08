@@ -68,6 +68,7 @@ pub enum VaultOp {
     SetNodeStatus { id: String, status: String },
     SetThreads { threads: Value },
     SetLastPlace { place: Value },
+    SetViews { views: Value },
 }
 
 #[derive(Debug, Serialize)]
@@ -1135,6 +1136,10 @@ fn journal_descriptor(op: &VaultOp) -> Value {
             "op": "setLastPlace",
             "focusId": place.get("focusId").and_then(Value::as_str).unwrap_or_default(),
         }),
+        VaultOp::SetViews { views } => json!({
+            "op": "setViews",
+            "views": views.as_array().map(|items| items.len()).unwrap_or(0),
+        }),
     }
 }
 
@@ -1183,6 +1188,11 @@ pub fn apply_ops_at(
             VaultOp::SetLastPlace { place } => {
                 if !place.is_object() {
                     return Err("lastPlace must be an object".to_string());
+                }
+            }
+            VaultOp::SetViews { views } => {
+                if !views.is_array() {
+                    return Err("views must be an array".to_string());
                 }
             }
         }
@@ -1256,6 +1266,10 @@ pub fn apply_ops_at(
 
                 mark_write(writes, &path);
                 write_json(&path, &meta)?;
+            }
+            VaultOp::SetViews { views } => {
+                graph["views"] = views.clone();
+                graph_dirty = true;
             }
         }
     }
@@ -1814,17 +1828,19 @@ mod tests {
             { "op": "setNodeStatus", "id": id.clone(), "status": "parked" },
             { "op": "removeEdge", "id": "edge-1" },
             { "op": "setThreads", "threads": [] },
-            { "op": "setLastPlace", "place": { "focusId": id.clone() } }
+            { "op": "setLastPlace", "place": { "focusId": id.clone() } },
+            { "op": "setViews", "views": [] }
         ]))
         .unwrap();
 
-        assert_eq!(ops.len(), 6);
+        assert_eq!(ops.len(), 7);
         assert!(matches!(ops[0], VaultOp::WriteNode { .. }));
         assert!(matches!(ops[1], VaultOp::AddEdge { .. }));
         assert!(matches!(ops[2], VaultOp::SetNodeStatus { .. }));
         assert!(matches!(ops[3], VaultOp::RemoveEdge { .. }));
         assert!(matches!(ops[4], VaultOp::SetThreads { .. }));
         assert!(matches!(ops[5], VaultOp::SetLastPlace { .. }));
+        assert!(matches!(ops[6], VaultOp::SetViews { .. }));
     }
 
     #[test]
@@ -2264,5 +2280,31 @@ mod tests {
         assert_eq!(days.len(), 7);
         assert_eq!(days.first().unwrap(), "2026-01-03");
         assert_eq!(days.last().unwrap(), "2026-01-09");
+    }
+
+    #[test]
+    fn apply_ops_stores_the_atlas_camera() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+
+        apply_ops_at(
+            &root,
+            "atlas.camera",
+            &[VaultOp::SetViews {
+                views: json!([{
+                    "id": "default",
+                    "name": "Atlas",
+                    "filter": {},
+                    "camera": { "x": 12.5, "y": -3.0, "scale": 1.4 }
+                }]),
+            }],
+            &writes,
+        )
+        .unwrap();
+
+        let manifest = manifest_at(&root).unwrap();
+        assert_eq!(manifest.graph["views"][0]["camera"]["scale"], 1.4);
+        assert_eq!(manifest.graph["views"][0]["camera"]["x"], 12.5);
     }
 }

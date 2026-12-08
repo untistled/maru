@@ -45,6 +45,69 @@
   min-width: 0;
 }
 
+/* Camera layer: labels, edges and cards share one transform. */
+.atlas-world {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.screen.atlas {
+  cursor: grab;
+}
+
+.screen.atlas.panning {
+  cursor: grabbing;
+}
+
+.atlas-camera-controls {
+  position: absolute;
+  top: 68px;
+  right: 28px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.atlas-camera-controls button {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.atlas-camera-controls button:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.atlas-zoom {
+  min-width: 34px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  text-align: center;
+}
+
+.atlas-camera-reset {
+  padding: 0 8px;
+  font-size: 9.5px;
+}
+
 .atlas-node-title {
   display: block;
   overflow-wrap: anywhere;

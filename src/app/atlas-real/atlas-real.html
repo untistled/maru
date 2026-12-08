@@ -38,7 +38,12 @@
   </header>
 
   <main class="stage">
-    <section class="screen atlas active">
+    <section
+      #atlasStage
+      class="screen atlas active"
+      [class.panning]="panning()"
+      (pointerdown)="onStagePointerDown($event)"
+    >
       <div class="watercolor w1"></div>
       <div class="watercolor w2"></div>
       <div class="watercolor w3"></div>
@@ -74,56 +79,65 @@
           </div>
         </div>
       } @else {
-        @for (label of clusterLabels(); track label.kind) {
-          <div class="cluster-label" [style.left.%]="label.x" [style.top.%]="label.y">
-            {{ label.label }} · {{ label.count }}
-          </div>
-        }
-
-        <svg
-          class="atlas-edges"
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-        >
-          @for (edge of edgeViews(); track edge.id) {
-            <path
-              [attr.d]="edge.d"
-              [class.dashed]="edge.dashed"
-              [class.active]="edge.active"
-              vector-effect="non-scaling-stroke"
-            ></path>
+        <div class="atlas-world" [style.transform]="worldTransform()">
+          @for (label of clusterLabels(); track label.kind) {
+            <div class="cluster-label" [style.left.%]="label.x" [style.top.%]="label.y">
+              {{ label.label }} · {{ label.count }}
+            </div>
           }
-        </svg>
 
-        <div class="atlas-cards">
-          @for (placed of placedNodes(); track placed.node.id) {
-            <button
-              type="button"
-              class="atlas-card atlas-node"
-              [class.question]="placed.node.kind === 'question'"
-              [class.source]="placed.node.kind === 'source'"
-              [class.parked]="placed.node.status === 'parked'"
-              [class.dense]="placed.dense"
-              [class.selected]="selectedId() === placed.node.id"
-              [style.left.%]="placed.x"
-              [style.top.%]="placed.y"
-              [style.width.%]="placed.width"
-              (click)="select(placed.node.id)"
-              (dblclick)="openInFlow(placed.node.id)"
-            >
-              <span class="kind">
-                {{ kindLabel(placed.node.kind) }}
-                @if (placed.node.status === 'parked') {
-                  <span class="parked-tag">parked</span>
+          <svg
+            class="atlas-edges"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            @for (edge of edgeViews(); track edge.id) {
+              <path
+                [attr.d]="edge.d"
+                [class.dashed]="edge.dashed"
+                [class.active]="edge.active"
+                vector-effect="non-scaling-stroke"
+              ></path>
+            }
+          </svg>
+
+          <div class="atlas-cards">
+            @for (placed of placedNodes(); track placed.node.id) {
+              <button
+                type="button"
+                class="atlas-card atlas-node"
+                [class.question]="placed.node.kind === 'question'"
+                [class.source]="placed.node.kind === 'source'"
+                [class.parked]="placed.node.status === 'parked'"
+                [class.dense]="placed.dense"
+                [class.selected]="selectedId() === placed.node.id"
+                [style.left.%]="placed.x"
+                [style.top.%]="placed.y"
+                [style.width.%]="placed.width"
+                (click)="select(placed.node.id)"
+                (dblclick)="openInFlow(placed.node.id)"
+              >
+                <span class="kind">
+                  {{ kindLabel(placed.node.kind) }}
+                  @if (placed.node.status === 'parked') {
+                    <span class="parked-tag">parked</span>
+                  }
+                </span>
+                <span class="atlas-node-title">{{ placed.node.title }}</span>
+                @if (placed.node.kind === 'question') {
+                  <span class="seal">?</span>
                 }
-              </span>
-              <span class="atlas-node-title">{{ placed.node.title }}</span>
-              @if (placed.node.kind === 'question') {
-                <span class="seal">?</span>
-              }
-            </button>
-          }
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="atlas-camera-controls" role="group" aria-label="视图">
+          <button type="button" (click)="zoomBy(1.15)" title="放大">＋</button>
+          <span class="atlas-zoom">{{ zoomLabel() }}</span>
+          <button type="button" (click)="zoomBy(1 / 1.15)" title="缩小">−</button>
+          <button type="button" class="atlas-camera-reset" (click)="resetCamera()">适合窗口</button>
         </div>
 
         @if (visibleNodes().length === 0) {

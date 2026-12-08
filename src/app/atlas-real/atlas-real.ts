@@ -1,8 +1,21 @@
-import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
-import type { NodeKind } from '../core/types';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import type { Camera, NodeKind } from '../core/types';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary } from '../services/vault.service';
 import { WorkbenchStore } from '../workbench/workbench.store';
+import { IDENTITY_CAMERA, panBy, zoomAt } from './atlas-camera';
 
 type AtlasFilter = 'question' | 'parked' | 'orphan' | 'recent';
 type ClusterKind = 'question' | 'thought' | 'source';
@@ -57,15 +70,46 @@ const KIND_LABELS: Record<NodeKind, string> = {
   templateUrl: './atlas-real.html',
   styleUrl: './atlas-real.scss',
 })
-export class AtlasReal implements OnInit {
+export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   readonly vault = inject(VaultService);
   readonly store = inject(WorkbenchStore);
+
+  @ViewChild('atlasStage')
+  private stage?: ElementRef<HTMLElement>;
 
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';
 
   readonly filters = signal<AtlasFilter[]>([]);
   readonly selectedId = signal<string | null>(null);
+  readonly camera = signal<Camera>({ ...IDENTITY_CAMERA });
+  readonly panning = signal(false);
+
+  readonly worldTransform = computed(
+    () => `translate(${this.camera().x}px, ${this.camera().y}px) scale(${this.camera().scale})`,
+  );
+  readonly zoomLabel = computed(() => `${Math.round(this.camera().scale * 100)}%`);
+
+  private cameraTimer: number | null = null;
+  private cameraRestored = false;
+
+  private readonly restoreCamera = effect(() => {
+    const graph = this.vault.graph();
+
+    if (!graph || this.cameraRestored) {
+      return;
+    }
+
+    const saved = graph.views.find((view) => view.id === 'default')?.camera;
+
+    if (saved) {
+      this.camera.set({ ...saved });
+    }
+
+    this.cameraRestored = true;
+  });
+
+  private readonly wheelHandler = (event: WheelEvent): void => this.onWheel(event);
 
   readonly counts = computed(() => {
     const nodes = this.activeNodes();
@@ -217,12 +261,133 @@ export class AtlasReal implements OnInit {
     // Flow owns the boot fetch; Atlas is mounted next to it in the workbench.
   }
 
+  ngAfterViewInit(): void {
+    this.stage?.nativeElement.addEventListener('wheel', this.wheelHandler, { passive: false });
+  }
+
+  ngOnDestroy(): void {
+    this.stage?.nativeElement.removeEventListener('wheel', this.wheelHandler);
+
+    if (this.cameraTimer !== null) {
+      window.clearTimeout(this.cameraTimer);
+    }
+  }
+
+  onStagePointerDown(event: PointerEvent): void {
+    if (event.button !== 0 || !this.vault.manifest()) {
+      return;
+    }
+
+    const target = event.target as HTMLElement | null;
+
+    if (
+      target?.closest(
+        '.atlas-card, button, a, input, .filter-tray, .atlas-inspector, .atlas-camera-controls',
+      )
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const start = this.camera();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const previousSelect = document.body.style.userSelect;
+    document.body.style.userSelect = 'none';
+    this.panning.set(true);
+
+    const move = (moveEvent: PointerEvent): void => {
+      this.camera.set(panBy(start, moveEvent.clientX - startX, moveEvent.clientY - startY));
+    };
+
+    const stop = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      document.body.style.userSelect = previousSelect;
+      this.panning.set(false);
+      this.scheduleCameraSave();
+    };
+
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  }
+
+  zoomBy(factor: number): void {
+    const rect = this.stage?.nativeElement.getBoundingClientRect();
+    const point = rect ? { x: rect.width / 2, y: rect.height / 2 } : { x: 0, y: 0 };
+
+    this.camera.set(zoomAt(this.camera(), point, factor));
+    this.scheduleCameraSave();
+  }
+
+  resetCamera(): void {
+    this.camera.set({ ...IDENTITY_CAMERA });
+    this.scheduleCameraSave();
+  }
+
+  private onWheel(event: WheelEvent): void {
+    if (!this.vault.manifest()) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const rect = this.stage?.nativeElement.getBoundingClientRect();
+    if (!rect) {
+      return;
+    }
+
+    const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    this.camera.set(zoomAt(this.camera(), point, event.deltaY < 0 ? 1.12 : 1 / 1.12));
+    this.scheduleCameraSave();
+  }
+
+  private scheduleCameraSave(): void {
+    if (!this.vault.isTauri) {
+      return;
+    }
+
+    if (this.cameraTimer !== null) {
+      window.clearTimeout(this.cameraTimer);
+    }
+
+    this.cameraTimer = window.setTimeout(() => {
+      this.cameraTimer = null;
+      void this.saveCamera();
+    }, 400);
+  }
+
+  private async saveCamera(): Promise<void> {
+    const graph = this.vault.graph();
+
+    if (!graph) {
+      return;
+    }
+
+    const views = [
+      ...graph.views.filter((view) => view.id !== 'default'),
+      {
+        id: 'default',
+        name: 'Atlas',
+        filter: {},
+        camera: { ...this.camera() },
+      },
+    ];
+
+    await this.vault.apply([{ op: 'setViews', views }], 'atlas.camera');
+  }
+
   async openVault(): Promise<void> {
+    this.cameraRestored = false;
     await this.vault.openVault();
     this.selectedId.set(null);
   }
 
   async createVault(): Promise<void> {
+    this.cameraRestored = false;
     await this.vault.createVault();
     this.selectedId.set(null);
   }
