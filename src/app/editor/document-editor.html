@@ -41,6 +41,15 @@
     </button>
     <button
       type="button"
+      class="doc-editor-btn"
+      [disabled]="!nodeId"
+      title="插入块引用"
+      (click)="togglePicker()"
+    >
+      ((
+    </button>
+    <button
+      type="button"
       class="doc-editor-btn doc-editor-promote"
       [disabled]="!nodeId"
       title="把光标所在的块提升为节点"
@@ -48,8 +57,35 @@
     >
       ↗
     </button>
-    <span class="doc-editor-hint">Enter 新建块 · Tab / Shift+Tab 缩进 · ↗ 提升当前块</span>
+    <span class="doc-editor-hint">Enter 新建块 · Tab / Shift+Tab 缩进 · (( 引用块</span>
   </div>
+
+  @if (pickerOpen()) {
+    <div class="doc-editor-picker">
+      <input
+        #pickerInput
+        class="doc-editor-picker-input"
+        [value]="pickerQuery()"
+        placeholder="搜索要引用的块…"
+        aria-label="搜索块"
+        (input)="onPickerInput($event)"
+        (keydown.enter)="chooseFirstBlock()"
+        (keydown.escape)="onPickerEscape($event)"
+      />
+      <div class="doc-editor-picker-results">
+        @for (hit of pickerResults(); track hit.blockId) {
+          <button type="button" class="doc-editor-picker-item" (click)="insertBlockRef(hit)">
+            <span class="doc-editor-picker-snippet">{{ hit.snippet }}</span>
+            <span class="doc-editor-picker-source">{{ hit.title }}</span>
+          </button>
+        } @empty {
+          <div class="doc-editor-picker-empty">
+            {{ pickerQuery().trim() ? '没有匹配的块' : '输入关键词开始搜索' }}
+          </div>
+        }
+      </div>
+    </div>
+  }
 
   <div #editorHost class="doc-editor-host" [class.hidden]="!nodeId"></div>
 

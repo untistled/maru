@@ -38,6 +38,18 @@ describe('block schema', () => {
     expect(newBlockId()).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
   });
 
+  it('inserts a block reference atom', () => {
+    const editor = createEditor();
+    const id = `01J${'Z'.repeat(23)}`;
+
+    editor.chain().insertContentAt(1, { type: 'blockRef', attrs: { id } }).run();
+
+    const block = editor.getJSON().content?.[0];
+    expect(block?.content?.[0]).toEqual({ type: 'blockRef', attrs: { id } });
+
+    editor.destroy();
+  });
+
   it('hides a collapsed subtree with a decoration and keeps the blocks', () => {
     const editor = createEditor();
 

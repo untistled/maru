@@ -17,6 +17,7 @@ pub fn run() {
             vault::read_journal,
             vault::backlinks,
             vault::search_vault,
+            vault::search_blocks,
             vault::reindex_vault,
             vault::vault_root,
             vault::export_markdown,

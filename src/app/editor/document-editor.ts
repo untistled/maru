@@ -18,7 +18,7 @@ import { nowIso } from '../core/ids';
 import { promoteBlock } from '../core/promote';
 import { toNodeFile } from '../core/serialization';
 import type { MaruNode } from '../core/types';
-import { VaultService, type Backlink } from '../services/vault.service';
+import { VaultService, type Backlink, type BlockHit } from '../services/vault.service';
 import { createMaruEditorExtensions } from './block-schema';
 import { docToNode, nodeToDoc, type TiptapDoc } from './node-doc';
 
@@ -37,9 +37,15 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('editorHost', { static: true })
   private editorHost!: ElementRef<HTMLDivElement>;
 
+  @ViewChild('pickerInput')
+  private pickerInput?: ElementRef<HTMLInputElement>;
+
   readonly status = signal('未选择节点');
   readonly titleDraft = signal('');
   readonly backlinks = signal<Backlink[]>([]);
+  readonly pickerOpen = signal(false);
+  readonly pickerQuery = signal('');
+  readonly pickerResults = signal<BlockHit[]>([]);
 
   private editor?: Editor;
   private currentNode: MaruNode | null = null;
@@ -47,6 +53,9 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   private saveTimer: number | null = null;
   private promoting = false;
   private backlinkSeq = 0;
+  private pickerRange: { from: number; to: number } | null = null;
+  private pickerTimer: number | null = null;
+  private pickerSeq = 0;
 
   constructor(private readonly vault: VaultService) {}
 
@@ -196,6 +205,75 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     this.status.set('已提升');
   }
 
+  togglePicker(): void {
+    if (!this.editor || !this.nodeId) {
+      return;
+    }
+
+    if (this.pickerOpen()) {
+      this.closePicker();
+      return;
+    }
+
+    const { from, to } = this.editor.state.selection;
+    this.openPickerAt({ from, to });
+  }
+
+  onPickerInput(event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.pickerQuery.set(value);
+
+    if (this.pickerTimer !== null) {
+      window.clearTimeout(this.pickerTimer);
+    }
+
+    this.pickerTimer = window.setTimeout(() => {
+      this.pickerTimer = null;
+      void this.runBlockSearch(value);
+    }, 120);
+  }
+
+  chooseFirstBlock(): void {
+    const first = this.pickerResults()[0];
+    if (first) {
+      this.insertBlockRef(first);
+    }
+  }
+
+  insertBlockRef(hit: BlockHit): void {
+    const editor = this.editor;
+    if (!editor) {
+      return;
+    }
+
+    const range = this.pickerRange ?? editor.state.selection;
+    this.closePicker();
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(range, { type: 'blockRef', attrs: { id: hit.blockId } })
+      .run();
+  }
+
+  closePicker(): void {
+    if (this.pickerTimer !== null) {
+      window.clearTimeout(this.pickerTimer);
+      this.pickerTimer = null;
+    }
+
+    this.pickerSeq += 1;
+    this.pickerOpen.set(false);
+    this.pickerQuery.set('');
+    this.pickerResults.set([]);
+    this.pickerRange = null;
+  }
+
+  /** Escape closes the picker first; Flow only sees it when the picker is shut. */
+  onPickerEscape(event: Event): void {
+    event.stopPropagation();
+    this.closePicker();
+  }
+
   onTitleInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
     this.titleDraft.set(value);
@@ -213,6 +291,11 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
 
+    // Typing `((` is the quick way in: drop the two chars and open the picker.
+    if (!this.pickerOpen() && this.consumeReferenceTrigger(editor)) {
+      return;
+    }
+
     this.currentNode = docToNode(
       this.currentNode,
       editor.getJSON() as unknown as TiptapDoc,
@@ -221,6 +304,49 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     );
     this.status.set('编辑中…');
     this.scheduleSave();
+  }
+
+  private consumeReferenceTrigger(editor: Editor): boolean {
+    const { $from } = editor.state.selection;
+
+    if (!$from.parent.isTextblock || $from.parentOffset < 2) {
+      return false;
+    }
+
+    const before = $from.parent.textBetween($from.parentOffset - 2, $from.parentOffset);
+
+    if (before !== '((') {
+      return false;
+    }
+
+    const from = $from.pos - 2;
+    editor.view.dispatch(editor.state.tr.delete(from, $from.pos));
+    this.openPickerAt({ from, to: from });
+    return true;
+  }
+
+  private openPickerAt(range: { from: number; to: number }): void {
+    this.pickerRange = range;
+    this.pickerQuery.set('');
+    this.pickerResults.set([]);
+    this.pickerOpen.set(true);
+    window.setTimeout(() => this.pickerInput?.nativeElement.focus(), 0);
+  }
+
+  private async runBlockSearch(query: string): Promise<void> {
+    const trimmed = query.trim();
+
+    if (!trimmed) {
+      this.pickerResults.set([]);
+      return;
+    }
+
+    const seq = ++this.pickerSeq;
+    const hits = await this.vault.searchBlocks(trimmed, 12);
+
+    if (seq === this.pickerSeq) {
+      this.pickerResults.set(hits);
+    }
   }
 
   private async loadNode(id: string): Promise<void> {

@@ -72,6 +72,13 @@ export interface Backlink {
   blockId: string;
 }
 
+export interface BlockHit {
+  nodeId: string;
+  blockId: string;
+  title: string;
+  snippet: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class VaultService {
   private readonly destroyRef = inject(DestroyRef);
@@ -281,6 +288,15 @@ export class VaultService {
 
     const links = await this.run(() => invoke<Backlink[]>('backlinks', { nodeId }));
     return links ?? [];
+  }
+
+  async searchBlocks(query: string, limit = 12): Promise<BlockHit[]> {
+    if (!this.isTauri) {
+      return [];
+    }
+
+    const hits = await this.run(() => invoke<BlockHit[]>('search_blocks', { query, limit }));
+    return hits ?? [];
   }
 
   private patch(result: ApplyResult): void {

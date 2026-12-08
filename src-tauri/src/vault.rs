@@ -582,6 +582,15 @@ pub struct Backlink {
     pub block_id: String,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockHit {
+    pub node_id: String,
+    pub block_id: String,
+    pub title: String,
+    pub snippet: String,
+}
+
 fn truncate_chars(value: &str, limit: usize) -> String {
     let mut out: String = value.chars().take(limit).collect();
 
@@ -724,6 +733,51 @@ pub fn backlinks_at(root: &Path, node_id: &str) -> Result<Vec<Backlink>, String>
     }
 
     Ok(links)
+}
+
+pub fn search_blocks_at(root: &Path, query: &str, limit: usize) -> Result<Vec<BlockHit>, String> {
+    let query = query.trim();
+
+    if query.is_empty() || limit == 0 {
+        return Ok(Vec::new());
+    }
+
+    let conn = open_index(root)?;
+    let limit = limit.clamp(1, 50);
+    let use_fts = query.chars().count() >= 3;
+    let bound = if use_fts {
+        format!("\"{}\"", query.replace('"', "\"\""))
+    } else {
+        query.to_string()
+    };
+
+    let sql = if use_fts {
+        "SELECT node_id, block_id, title, content FROM block_fts
+         WHERE block_fts MATCH ?1 ORDER BY rank LIMIT ?2"
+    } else {
+        "SELECT node_id, block_id, title, content FROM block_fts
+         WHERE content LIKE '%' || ?1 || '%' LIMIT ?2"
+    };
+
+    let mut stmt = conn.prepare(sql).map_err(|error| error.to_string())?;
+    let rows = stmt
+        .query_map(params![bound, limit as i64], |row| {
+            Ok(BlockHit {
+                node_id: row.get(0)?,
+                block_id: row.get(1)?,
+                title: row.get(2)?,
+                snippet: truncate_chars(row.get::<_, String>(3)?.trim(), 160),
+            })
+        })
+        .map_err(|error| error.to_string())?;
+
+    let mut hits = Vec::new();
+
+    for row in rows {
+        hits.push(row.map_err(|error| error.to_string())?);
+    }
+
+    Ok(hits)
 }
 
 pub fn create_vault_at(path: &Path) -> Result<PathBuf, String> {
@@ -1396,6 +1450,16 @@ pub fn search_vault(
 }
 
 #[tauri::command]
+pub fn search_blocks(
+    query: String,
+    limit: Option<usize>,
+    state: State<'_, VaultState>,
+) -> Result<Vec<BlockHit>, String> {
+    let root = active_root(&state)?;
+    search_blocks_at(&root, &query, limit.unwrap_or(20))
+}
+
+#[tauri::command]
 pub fn reindex_vault(state: State<'_, VaultState>) -> Result<(), String> {
     let root = active_root(&state)?;
     rebuild_index_at(&root)
@@ -2053,5 +2117,33 @@ mod tests {
         assert_eq!(links[0].title, "Source");
 
         assert!(backlinks_at(&root, &source_id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn searches_blocks_without_deduping_by_node() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let id = test_id();
+
+        let node = test_node_with(
+            &id,
+            vec![
+                test_block(&id, None, "a0", "完美主义"),
+                test_block("b1", Some(&id), "a1", "完美主义是一种保护"),
+                test_block("b2", Some(&id), "a2", "完美主义让人不敢开始"),
+            ],
+        );
+
+        apply_ops_at(&root, "test", &[VaultOp::WriteNode { node }], &writes).unwrap();
+
+        // Two-character Chinese queries go through LIKE.
+        let short = search_blocks_at(&root, "完美", 10).unwrap();
+        assert_eq!(short.len(), 2);
+        assert!(short.iter().all(|hit| hit.node_id == id));
+
+        let long = search_blocks_at(&root, "完美主义", 10).unwrap();
+        assert_eq!(long.len(), 2);
+        assert!(long.iter().all(|hit| hit.title == "完美主义"));
     }
 }
