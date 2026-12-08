@@ -16,7 +16,7 @@ const CROCKFORD: &str = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const GRAPH_FILE: &str = "graph.json";
 const JOURNAL_FILE: &str = ".maru/journal/ops.jsonl";
 const INDEX_FILE: &str = ".maru/index.sqlite";
-const INDEX_SCHEMA: &str = "1";
+const INDEX_SCHEMA: &str = "2";
 const NODES_DIR: &str = "nodes";
 const META_DIR: &str = ".maru";
 const META_FILE: &str = ".maru/vault.json";
@@ -258,6 +258,8 @@ fn open_index(root: &Path) -> Result<Connection, String> {
         conn.execute_batch(
             "DROP TABLE IF EXISTS node_fts;
          DROP TABLE IF EXISTS block_fts;
+         DROP TABLE IF EXISTS block_index;
+         DROP TABLE IF EXISTS refs;
          CREATE VIRTUAL TABLE node_fts USING fts5(
            node_id UNINDEXED,
            title,
@@ -270,13 +272,75 @@ fn open_index(root: &Path) -> Result<Connection, String> {
            content,
            tokenize = 'trigram'
          );
+         CREATE TABLE block_index (
+           block_id TEXT PRIMARY KEY,
+           node_id TEXT NOT NULL
+         );
+         CREATE TABLE refs (
+           from_node TEXT NOT NULL,
+           to_node TEXT,
+           block_id TEXT NOT NULL,
+           PRIMARY KEY (from_node, block_id)
+         );
          DELETE FROM meta WHERE key = 'schema';
-         INSERT INTO meta (key, value) VALUES ('schema', '1');",
+         INSERT INTO meta (key, value) VALUES ('schema', '2');",
         )
         .map_err(|error| error.to_string())?;
     }
 
     Ok(conn)
+}
+
+fn collect_refs(value: &Value, block_refs: &mut Vec<String>, node_refs: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            let kind = map.get("type").and_then(Value::as_str);
+            let id = map
+                .get("attrs")
+                .and_then(|attrs| attrs.get("id"))
+                .and_then(Value::as_str);
+
+            match (kind, id) {
+                (Some("blockRef"), Some(id)) if !id.is_empty() => block_refs.push(id.to_string()),
+                (Some("nodeLink"), Some(id)) if !id.is_empty() => node_refs.push(id.to_string()),
+                _ => {}
+            }
+
+            for child in map.values() {
+                collect_refs(child, block_refs, node_refs);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                collect_refs(item, block_refs, node_refs);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Flat text keeps `((block-id))` for search and export; read refs from it when
+/// a node has no inline JSON (hand-written or imported content).
+fn refs_in_text(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut refs = Vec::new();
+    let mut index = 0;
+
+    while index + 3 < bytes.len() {
+        if &bytes[index..index + 2] == b"(("
+            && let Some(end) = text[index + 2..].find("))")
+        {
+            let id = &text[index + 2..index + 2 + end];
+            if valid_id(id) {
+                refs.push(id.to_string());
+            }
+            index += 2 + end + 2;
+            continue;
+        }
+        index += 1;
+    }
+
+    refs
 }
 
 fn index_node(conn: &Connection, node: &Value) -> rusqlite::Result<()> {
@@ -287,6 +351,8 @@ fn index_node(conn: &Connection, node: &Value) -> rusqlite::Result<()> {
 
     conn.execute("DELETE FROM node_fts WHERE node_id = ?1", [id])?;
     conn.execute("DELETE FROM block_fts WHERE node_id = ?1", [id])?;
+    conn.execute("DELETE FROM block_index WHERE node_id = ?1", [id])?;
+    conn.execute("DELETE FROM refs WHERE from_node = ?1", [id])?;
     conn.execute(
         "INSERT INTO node_fts (node_id, title) VALUES (?1, ?2)",
         params![id, title],
@@ -296,13 +362,33 @@ fn index_node(conn: &Connection, node: &Value) -> rusqlite::Result<()> {
         return Ok(());
     };
 
+    let mut block_refs: Vec<String> = Vec::new();
+    let mut node_refs: Vec<String> = Vec::new();
+
     for block in blocks {
-        // The root block is the node title; it is indexed once above.
-        if block.get("parentId").map(Value::is_null).unwrap_or(false) {
+        if block.get("deletedAt").is_some() {
             continue;
         }
 
-        if block.get("deletedAt").is_some() {
+        let block_id = block.get("id").and_then(Value::as_str).unwrap_or_default();
+
+        if !block_id.is_empty() {
+            conn.execute(
+                "INSERT OR REPLACE INTO block_index (block_id, node_id) VALUES (?1, ?2)",
+                params![block_id, id],
+            )?;
+        }
+
+        if let Some(inline) = block.get("inline") {
+            collect_refs(inline, &mut block_refs, &mut node_refs);
+        }
+
+        if let Some(content) = block.get("content").and_then(Value::as_str) {
+            block_refs.extend(refs_in_text(content));
+        }
+
+        // The root block is the node title; it is indexed once above.
+        if block.get("parentId").map(Value::is_null).unwrap_or(false) {
             continue;
         }
 
@@ -316,14 +402,52 @@ fn index_node(conn: &Connection, node: &Value) -> rusqlite::Result<()> {
             continue;
         }
 
-        let block_id = block.get("id").and_then(Value::as_str).unwrap_or_default();
-
         conn.execute(
             "INSERT INTO block_fts (node_id, block_id, title, content)
        VALUES (?1, ?2, ?3, ?4)",
             params![id, block_id, title, content],
         )?;
     }
+
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    for block_id in block_refs {
+        if !valid_id(&block_id) || !seen.insert(block_id.clone()) {
+            continue;
+        }
+
+        let target: Option<String> = conn
+            .query_row(
+                "SELECT node_id FROM block_index WHERE block_id = ?1",
+                [&block_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+
+        conn.execute(
+            "INSERT OR REPLACE INTO refs (from_node, to_node, block_id) VALUES (?1, ?2, ?3)",
+            params![id, target, block_id],
+        )?;
+    }
+
+    for node_id in node_refs {
+        if !valid_id(&node_id) || !seen.insert(format!("node:{node_id}")) {
+            continue;
+        }
+
+        conn.execute(
+            "INSERT OR REPLACE INTO refs (from_node, to_node, block_id) VALUES (?1, ?2, ?3)",
+            params![id, node_id, format!("node:{node_id}")],
+        )?;
+    }
+
+    // A block may be indexed after the node that points at it; resolve any
+    // reference that was still dangling once the new blocks are in.
+    conn.execute(
+        "UPDATE refs SET to_node = (SELECT node_id FROM block_index WHERE block_id = refs.block_id)
+         WHERE to_node IS NULL AND block_id NOT LIKE 'node:%'",
+        [],
+    )?;
 
     Ok(())
 }
@@ -335,6 +459,10 @@ pub fn rebuild_index_at(root: &Path) -> Result<(), String> {
     tx.execute("DELETE FROM node_fts", [])
         .map_err(|error| error.to_string())?;
     tx.execute("DELETE FROM block_fts", [])
+        .map_err(|error| error.to_string())?;
+    tx.execute("DELETE FROM block_index", [])
+        .map_err(|error| error.to_string())?;
+    tx.execute("DELETE FROM refs", [])
         .map_err(|error| error.to_string())?;
 
     let directory = root.join(NODES_DIR);
@@ -371,6 +499,69 @@ fn update_index_at(root: &Path, node: &Value) {
         Ok(()) => {}
         Err(error) => log::warn!("Search index update failed: {error}"),
     }
+}
+
+/// `references` edges are derived from the index, never stored in graph.json
+/// (see ADR 0003). This is the only place they enter the graph the UI sees.
+fn derived_edges_at(root: &Path) -> Result<Vec<Value>, String> {
+    let conn = open_index(root)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT from_node, to_node, block_id FROM refs
+             WHERE to_node IS NOT NULL AND to_node <> from_node
+             ORDER BY from_node, block_id",
+        )
+        .map_err(|error| error.to_string())?;
+
+    let rows = stmt
+        .query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })
+        .map_err(|error| error.to_string())?;
+
+    let mut edges = Vec::new();
+
+    for row in rows {
+        let (from, to, block) = row.map_err(|error| error.to_string())?;
+        edges.push(json!({
+            "id": format!("ref:{from}:{block}"),
+            "from": from,
+            "to": to,
+            "type": "references",
+            "derived": true,
+            "createdAt": "",
+        }));
+    }
+
+    Ok(edges)
+}
+
+fn inject_reference_edges(root: &Path, graph: &mut Value) -> Result<(), String> {
+    let edges = match derived_edges_at(root) {
+        Ok(edges) => edges,
+        Err(error) => {
+            log::warn!("Could not read reference edges: {error}");
+            return Ok(());
+        }
+    };
+
+    let Some(list) = graph.get_mut("edges").and_then(Value::as_array_mut) else {
+        return Ok(());
+    };
+
+    for edge in edges {
+        let id = edge.get("id").cloned().unwrap_or_default();
+        if list.iter().any(|existing| existing.get("id") == Some(&id)) {
+            continue;
+        }
+        list.push(edge);
+    }
+
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -628,7 +819,8 @@ fn read_journal_tail(root: &Path, limit: usize) -> Result<Vec<Value>, String> {
 }
 
 pub fn manifest_at(root: &Path) -> Result<VaultManifest, String> {
-    let graph = read_json(&graph_path(root))?;
+    let mut graph = read_json(&graph_path(root))?;
+    inject_reference_edges(root, &mut graph)?;
     let nodes = list_nodes_at(root)?;
     let journal = read_journal_tail(root, 100)?;
     let last_place = read_json(&meta_path(root))
@@ -914,6 +1106,9 @@ pub fn apply_ops_at(
             "payload": { "txId": tx_id },
         }),
     )?;
+
+    // Only after the file write: derived edges must never reach graph.json.
+    inject_reference_edges(root, &mut graph)?;
 
     Ok(ApplyResult {
         tx_id,
@@ -1500,5 +1695,139 @@ mod tests {
 
         assert!(result.is_err());
         assert!(read_journal_tail(&root, 10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn derives_reference_edges_from_block_refs() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+
+        let target_node = format!("01J{}", "2".repeat(23));
+        let target_block = format!("01J{}", "3".repeat(23));
+        let source_node = format!("01J{}", "4".repeat(23));
+        let source_block = format!("01J{}", "5".repeat(23));
+        let at = "2026-01-01T00:00:00.000Z";
+
+        let mut target = test_node(&target_node);
+        target["blocks"].as_array_mut().unwrap().push(json!({
+            "id": target_block.clone(),
+            "parentId": target_node.clone(),
+            "order": "a1",
+            "content": "被引用",
+            "type": "text",
+            "collapsed": false,
+            "createdAt": at,
+            "updatedAt": at
+        }));
+
+        let source = json!({
+            "version": 1,
+            "id": source_node.clone(),
+            "kind": "thought",
+            "status": "active",
+            "tags": [],
+            "blocks": [
+                {
+                    "id": source_node.clone(),
+                    "parentId": null,
+                    "order": "a0",
+                    "content": "引用方",
+                    "type": "text",
+                    "collapsed": false,
+                    "createdAt": at,
+                    "updatedAt": at
+                },
+                {
+                    "id": source_block.clone(),
+                    "parentId": source_node.clone(),
+                    "order": "a1",
+                    "content": format!("(({target_block}))"),
+                    "inline": [{ "type": "blockRef", "attrs": { "id": target_block.clone() } }],
+                    "type": "text",
+                    "collapsed": false,
+                    "createdAt": at,
+                    "updatedAt": at
+                }
+            ],
+            "lastTouchedAt": at,
+            "createdAt": at,
+            "updatedAt": at
+        });
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[
+                VaultOp::WriteNode { node: target },
+                VaultOp::WriteNode { node: source },
+            ],
+            &writes,
+        )
+        .unwrap();
+
+        let manifest = manifest_at(&root).unwrap();
+        let reference = manifest.graph["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|edge| edge["type"] == "references")
+            .expect("derived reference edge");
+
+        assert_eq!(reference["from"], source_node);
+        assert_eq!(reference["to"], target_node);
+        assert_eq!(reference["derived"], true);
+
+        // Dropping the ref drops the derived edge.
+        let rewritten = json!({
+            "version": 1,
+            "id": source_node.clone(),
+            "kind": "thought",
+            "status": "active",
+            "tags": [],
+            "blocks": [
+                {
+                    "id": source_node.clone(),
+                    "parentId": null,
+                    "order": "a0",
+                    "content": "引用方",
+                    "type": "text",
+                    "collapsed": false,
+                    "createdAt": at,
+                    "updatedAt": at
+                },
+                {
+                    "id": source_block.clone(),
+                    "parentId": source_node.clone(),
+                    "order": "a1",
+                    "content": "改写",
+                    "inline": [],
+                    "type": "text",
+                    "collapsed": false,
+                    "createdAt": at,
+                    "updatedAt": at
+                }
+            ],
+            "lastTouchedAt": at,
+            "createdAt": at,
+            "updatedAt": at
+        });
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::WriteNode { node: rewritten }],
+            &writes,
+        )
+        .unwrap();
+
+        let manifest = manifest_at(&root).unwrap();
+        assert!(
+            manifest.graph["edges"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|edge| edge["type"] != "references")
+        );
     }
 }

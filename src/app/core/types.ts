@@ -43,6 +43,8 @@ export interface Edge {
   to: string;
   type: EdgeType;
   label?: string;
+  /** True for edges derived from the index (e.g. `references`); never persisted. */
+  derived?: boolean;
   createdAt: string;
 }
 
