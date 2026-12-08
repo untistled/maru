@@ -142,6 +142,11 @@ button:focus-visible {
   flex-direction: column;
 }
 
+/* Flow and Atlas stay mounted so switching views never loses the thread. */
+.view-hidden {
+  display: none !important;
+}
+
 /* ============================================================
    Top bar
    ============================================================ */

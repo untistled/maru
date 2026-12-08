@@ -1,6 +1,6 @@
 <div class="app atlas-app">
   <header class="topbar">
-    <a class="brand atlas-brand" href="/" aria-label="Maru">
+    <a class="brand atlas-brand" href="/" aria-label="Maru" (click)="switchMode($event, 'flow')">
       <svg class="enso-icon" viewBox="0 0 460 460" aria-hidden="true">
         <path
           d="M320 38C190 20 60 115 42 245C25 370 120 435 240 430C360 425 432 330 425 220C420 145 380 80 305 48"
@@ -12,8 +12,8 @@
     </a>
 
     <nav class="modes" aria-label="视图">
-      <a class="mode" href="/">Flow</a>
-      <a class="mode active" href="?screen=atlas">Atlas</a>
+      <a class="mode" href="/" (click)="switchMode($event, 'flow')">Flow</a>
+      <a class="mode active" href="?screen=atlas" (click)="switchMode($event, 'atlas')">Atlas</a>
     </nav>
 
     <div class="thread-title">

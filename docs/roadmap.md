@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 33 个单测（core 24 + 编辑器 8 + 壳 1），Rust 11 个（含 FTS5 中文、单一写入口、临时文件过滤）。
+- 前端 39 个单测（core 24 + 编辑器 8 + workbench 6 + 壳 1），Rust 11 个（含 FTS5 中文、单一写入口、临时文件过滤）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（journal、index.sqlite、backups、vault.json）。
 
@@ -40,7 +40,7 @@
 
 **验收**：一次"新建子节点" = 1 次 `apply_ops`、0 次 `manifest_at`；连续输入 30 秒不触发全量重扫；新增 Rust 测试覆盖临时文件过滤与未提交事务。
 
-### C · 合并模式壳
+### C · 合并模式壳（已完成）
 
 - `WorkbenchStore` 持有 `mode` / `focusId` / `path` / `history` / `docOpen`。
 - Flow 与 Atlas 同时挂载、`display:none` 切换，不再 `window.location.assign`。

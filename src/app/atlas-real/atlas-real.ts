@@ -2,6 +2,7 @@ import { Component, HostListener, OnInit, computed, inject, signal } from '@angu
 import type { NodeKind } from '../core/types';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary } from '../services/vault.service';
+import { WorkbenchStore } from '../workbench/workbench.store';
 
 type AtlasFilter = 'question' | 'parked' | 'orphan' | 'recent';
 type ClusterKind = 'question' | 'thought' | 'source';
@@ -58,6 +59,7 @@ const KIND_LABELS: Record<NodeKind, string> = {
 })
 export class AtlasReal implements OnInit {
   readonly vault = inject(VaultService);
+  readonly store = inject(WorkbenchStore);
 
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';
@@ -176,9 +178,10 @@ export class AtlasReal implements OnInit {
     });
   });
 
-  readonly selected = computed(
-    () => this.vault.nodes().find((node) => node.id === this.selectedId()) ?? null,
-  );
+  readonly selected = computed(() => {
+    const id = this.selectedId();
+    return id ? (this.store.nodeMap().get(id) ?? null) : null;
+  });
 
   readonly selectedDegree = computed(() => {
     const node = this.selected();
@@ -205,13 +208,13 @@ export class AtlasReal implements OnInit {
     }
 
     if (!this.vault.isTauri) {
-      if (this.demo) {
+      if (this.demo && !this.vault.manifest()) {
         this.vault.manifest.set(demoManifest());
       }
       return;
     }
 
-    void this.vault.refresh();
+    // Flow owns the boot fetch; Atlas is mounted next to it in the workbench.
   }
 
   async openVault(): Promise<void> {
@@ -244,15 +247,14 @@ export class AtlasReal implements OnInit {
   }
 
   openInFlow(id: string): void {
-    const params = new URLSearchParams();
+    this.selectedId.set(null);
+    this.store.openInFlow(id);
+  }
 
-    if (this.demo) {
-      params.set('spike', 'flow');
-      params.set('demo', '1');
-    }
-
-    params.set('focus', id);
-    window.location.assign(`/?${params.toString()}`);
+  switchMode(event: Event, mode: 'flow' | 'atlas'): void {
+    event.preventDefault();
+    this.selectedId.set(null);
+    this.store.setMode(mode);
   }
 
   kindLabel(kind: NodeKind): string {
@@ -318,8 +320,7 @@ export class AtlasReal implements OnInit {
       return false;
     }
 
-    const graph = this.vault.graph();
-    return !graph?.edges.some((edge) => edge.from === node.id && edge.type === 'answers');
+    return !this.store.answeredIds().has(node.id);
   }
 
   private isRecent(node: NodeSummary): boolean {
@@ -334,12 +335,7 @@ export class AtlasReal implements OnInit {
   }
 
   private degree(id: string): number {
-    const graph = this.vault.graph();
-    if (!graph) {
-      return 0;
-    }
-
-    return graph.edges.filter((edge) => edge.from === id || edge.to === id).length;
+    return this.store.degreeMap().get(id) ?? 0;
   }
 }
 

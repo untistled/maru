@@ -10,26 +10,18 @@ import {
 } from '@angular/core';
 import { createNode } from '../core/block-tree';
 import { createEdge } from '../core/graph';
-import { nowIso } from '../core/ids';
 import { toNodeFile } from '../core/serialization';
 import type { EdgeType } from '../core/types';
 import { DocumentEditor } from '../editor/document-editor';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary, type SearchHit } from '../services/vault.service';
+import { WorkbenchStore, type FocusMode, type HistoryEntry } from '../workbench/workbench.store';
 
 interface PlacedNode {
   node: NodeSummary;
   x: number;
   y: number;
 }
-
-interface HistoryEntry {
-  id: string;
-  path: string[];
-  at: string;
-}
-
-type FocusMode = 'push' | 'replace' | 'sibling';
 
 @Component({
   selector: 'app-flow-real',
@@ -39,19 +31,21 @@ type FocusMode = 'push' | 'replace' | 'sibling';
 })
 export class FlowReal implements OnInit {
   readonly vault = inject(VaultService);
+  readonly store = inject(WorkbenchStore);
 
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';
 
-  readonly focusId = signal<string | null>(null);
-  readonly path = signal<string[]>([]);
-  readonly docOpen = signal(false);
+  readonly focusId = this.store.focusId;
+  readonly path = this.store.path;
+  readonly docOpen = this.store.docOpen;
+  readonly history = this.store.history;
+  readonly historyIndex = this.store.historyIndex;
+
   readonly creating = signal(false);
   readonly parkOpen = signal(false);
   readonly parkDraft = signal('');
   readonly historyOpen = signal(false);
-  readonly history = signal<HistoryEntry[]>([]);
-  readonly historyIndex = signal(-1);
   readonly relationOpen = signal(false);
   readonly assocOpen = signal(false);
   readonly searchOpen = signal(false);
@@ -81,9 +75,7 @@ export class FlowReal implements OnInit {
       ),
   );
 
-  readonly focusSummary = computed(
-    () => this.vault.nodes().find((node) => node.id === this.focusId()) ?? null,
-  );
+  readonly focusSummary = this.store.focusSummary;
 
   readonly crumbSegments = computed(() => {
     const path = this.path();
@@ -222,10 +214,13 @@ export class FlowReal implements OnInit {
 
   ngOnInit(): void {
     if (!this.vault.isTauri) {
-      if (this.demo) {
+      if (this.demo && !this.vault.manifest()) {
         this.vault.manifest.set(demoManifest());
-        this.applyFocusParam();
-        this.ensureFocus();
+      }
+
+      if (this.demo) {
+        this.store.applyFocusParam();
+        this.store.ensureFocus();
 
         if (new URLSearchParams(window.location.search).get('search') === '1') {
           this.toggleSearch();
@@ -241,8 +236,8 @@ export class FlowReal implements OnInit {
     }
 
     void this.vault.refresh().then(() => {
-      this.applyFocusParam();
-      this.ensureFocus();
+      this.store.applyFocusParam();
+      this.store.ensureFocus();
     });
   }
 
@@ -360,34 +355,8 @@ export class FlowReal implements OnInit {
       return;
     }
 
-    const path = this.path();
-    const existing = path.indexOf(id);
-    let next: string[];
-
-    if (mode === 'sibling') {
-      next = [...path];
-      if (next.length) {
-        next[next.length - 1] = id;
-      } else {
-        next.push(id);
-      }
-    } else if (existing >= 0) {
-      next = path.slice(0, existing + 1);
-    } else if (mode === 'replace' || path.length === 0) {
-      next = [id];
-    } else {
-      next = [...path, id];
-    }
-
-    this.focusId.set(id);
-    this.path.set(next);
-    this.docOpen.set(false);
-    this.parkOpen.set(false);
-    this.historyOpen.set(false);
-    this.relationOpen.set(false);
-    this.assocOpen.set(false);
-    this.searchOpen.set(false);
-    this.recordHistory(id, next);
+    this.closeOverlays();
+    this.store.focus(id, mode);
   }
 
   focusCrumb(id: string): void {
@@ -395,25 +364,24 @@ export class FlowReal implements OnInit {
   }
 
   back(): void {
-    const index = this.historyIndex();
-    if (index > 0) {
-      this.applyHistory(this.history()[index - 1], index - 1);
-    }
+    this.closeOverlays();
+    this.store.back();
   }
 
   forward(): void {
-    const index = this.historyIndex();
-    const entries = this.history();
-    if (index >= 0 && index < entries.length - 1) {
-      this.applyHistory(entries[index + 1], index + 1);
-    }
+    this.closeOverlays();
+    this.store.forward();
   }
 
   historyClick(index: number): void {
-    const entry = this.history()[index];
-    if (entry) {
-      this.applyHistory(entry, index);
-    }
+    this.closeOverlays();
+    this.store.historyClick(index);
+  }
+
+  switchMode(event: Event, mode: 'flow' | 'atlas'): void {
+    event.preventDefault();
+    this.closeOverlays();
+    this.store.setMode(mode);
   }
 
   toggleHistory(): void {
@@ -702,41 +670,12 @@ export class FlowReal implements OnInit {
     }
   }
 
-  private applyHistory(entry: HistoryEntry, index: number): void {
-    this.focusId.set(entry.id);
-    this.path.set([...entry.path]);
-    this.docOpen.set(false);
+  private closeOverlays(): void {
     this.parkOpen.set(false);
     this.historyOpen.set(false);
     this.relationOpen.set(false);
     this.assocOpen.set(false);
     this.searchOpen.set(false);
-    this.historyIndex.set(index);
-  }
-
-  private recordHistory(id: string, path: string[]): void {
-    const entries = this.history();
-    const index = this.historyIndex();
-    const trimmed = index >= 0 ? entries.slice(0, index + 1) : [];
-    const last = trimmed.at(-1);
-
-    if (last?.id === id) {
-      if (JSON.stringify(last.path) !== JSON.stringify(path)) {
-        trimmed[trimmed.length - 1] = {
-          ...last,
-          path: [...path],
-          at: nowIso(),
-        };
-        this.history.set(trimmed);
-        this.historyIndex.set(trimmed.length - 1);
-      }
-      return;
-    }
-
-    const next = [...trimmed, { id, path: [...path], at: nowIso() }].slice(-80);
-
-    this.history.set(next);
-    this.historyIndex.set(next.length - 1);
   }
 
   private neighbors(direction: 'in' | 'out'): NodeSummary[] {
@@ -756,83 +695,12 @@ export class FlowReal implements OnInit {
   }
 
   private summaryOf(id: string): NodeSummary | undefined {
-    return this.vault.nodes().find((node) => node.id === id);
+    return this.store.nodeMap().get(id);
   }
 
   private async afterVaultChange(): Promise<void> {
-    this.focusId.set(null);
-    this.path.set([]);
-    this.docOpen.set(false);
-    this.parkOpen.set(false);
-    this.historyOpen.set(false);
-    this.relationOpen.set(false);
-    this.assocOpen.set(false);
-    this.searchOpen.set(false);
-    this.history.set([]);
-    this.historyIndex.set(-1);
-    this.ensureFocus();
-  }
-
-  private ensureFocus(): void {
-    const nodes = this.vault.nodes();
-    if (nodes.length === 0) {
-      this.focusId.set(null);
-      this.path.set([]);
-      return;
-    }
-
-    const current = this.focusId();
-    if (current && nodes.some((node) => node.id === current)) {
-      if (!this.path().includes(current)) {
-        this.path.set([...this.path(), current]);
-      }
-      return;
-    }
-
-    this.focus(nodes[0].id, 'replace');
-  }
-
-  /**
-   * Atlas links to `/?focus=<id>`; rebuild the thread path from `expands`
-   * so the breadcrumb still reads like a real thread, not a lone jump.
-   */
-  private applyFocusParam(): void {
-    const id = new URLSearchParams(window.location.search).get('focus');
-    if (!id || !this.summaryOf(id)) {
-      return;
-    }
-
-    this.focusId.set(id);
-    this.path.set(this.ancestorPath(id));
-    this.recordHistory(id, this.path());
-  }
-
-  private ancestorPath(id: string): string[] {
-    const graph = this.vault.graph();
-    if (!graph) {
-      return [id];
-    }
-
-    const parentOf = new Map<string, string>();
-    for (const edge of graph.edges) {
-      if (edge.type === 'expands') {
-        parentOf.set(edge.to, edge.from);
-      }
-    }
-
-    const path = [id];
-    let current = id;
-
-    while (parentOf.has(current)) {
-      const parent = parentOf.get(current);
-      if (!parent || path.includes(parent)) {
-        break;
-      }
-      path.unshift(parent);
-      current = parent;
-    }
-
-    return path;
+    this.closeOverlays();
+    this.store.afterVaultChange();
   }
 }
 

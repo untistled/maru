@@ -1,10 +1,11 @@
-import { AfterViewInit, Component, signal } from '@angular/core';
+import { AfterViewInit, Component, inject, signal } from '@angular/core';
 import { AtlasReal } from './atlas-real/atlas-real';
 import { CanvasSpike } from './canvas-spike/canvas-spike';
 import { EditorSpike } from './editor-spike/editor-spike';
 import { FlowReal } from './flow-real/flow-real';
 import { initMaruMockup } from './maru-mockup';
 import { VaultSpike } from './vault-spike/vault-spike';
+import { WorkbenchStore } from './workbench/workbench.store';
 
 @Component({
   selector: 'app-root',
@@ -13,9 +14,9 @@ import { VaultSpike } from './vault-spike/vault-spike';
   styleUrl: './app.scss',
 })
 export class App implements AfterViewInit {
-  readonly spike = signal(new URLSearchParams(window.location.search).get('spike') ?? '');
+  readonly store = inject(WorkbenchStore);
 
-  readonly screen = signal(new URLSearchParams(window.location.search).get('screen') ?? '');
+  readonly spike = signal(new URLSearchParams(window.location.search).get('spike') ?? '');
 
   readonly mockup = signal(new URLSearchParams(window.location.search).get('mockup') === '1');
 

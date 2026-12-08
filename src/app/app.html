@@ -208,11 +208,12 @@
     </main>
   </div>
 } @else {
-  @if (spike() === '' && screen() === 'atlas') {
+  @if (spike() === '') {
     @defer (on immediate) {
-      <app-atlas-real />
+      <app-flow-real [class.view-hidden]="store.mode() !== 'flow'" />
+      <app-atlas-real [class.view-hidden]="store.mode() !== 'atlas'" />
     } @placeholder {
-      <div class="spike-loading">Loading Atlas…</div>
+      <div class="spike-loading">Loading Maru…</div>
     }
   }
 
@@ -240,7 +241,7 @@
     }
   }
 
-  @if (spike() === '' || spike() === 'flow') {
+  @if (spike() === 'flow') {
     @defer (on immediate) {
       <app-flow-real />
     } @placeholder {

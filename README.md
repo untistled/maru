@@ -88,7 +88,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
 - [x] 10 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
-- [x] 25 core + 8 editor conversion = 33 个前端单测。
+- [x] 24 core + 8 editor conversion + 6 workbench + 1 shell = 39 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
 - [x] 线索 breadcrumb + 同层岔路下拉 + 返回。
 - [x] 关联节点创建（`relates` / `opposes` / `answers` / `cites`）。
@@ -134,7 +134,7 @@ Vault spike 的 Editor tab 现在就是真实 TipTap 编辑器：
 - 块被删除时不是硬删，而是写 `deletedAt` tombstone。
 - `inline` 保存 TipTap inline JSON（marks / block refs / node links）；`content` 保存纯文本，供搜索。
 - 切换 Editor → JSON 前会先 flush 保存。
-- 8 个 Node↔doc 转换测试；前端总计 33 tests。
+- 8 个 Node↔doc 转换测试；前端总计 39 tests。
 
 ## M1 真实 Flow
 
@@ -176,6 +176,7 @@ bunx tauri dev
 ```
 
 - 用同一份 vault 渲染全图：按 `question` / `thought` / `source` 聚成三块水彩区域。
+- Flow / Atlas 是同一个窗口里的两个视图：顶栏切换不重载页面，线索、焦点与文档 peek 保留；`?screen=atlas` 仍可作深链。
 - 筛选 chip 可组合：问题（未被 `answers` 回答）、停泊、孤儿（degree = 0）、最近（7 天内 `lastTouchedAt`）。
 - 单击选中节点，右下 inspector 显示类型、状态、连接数、最近时间。
 - 双击节点 / inspector 的“进入 Flow”→ 回到 Flow，并按 `expands` 边重建面包屑路径（`/?focus=<id>`）。
