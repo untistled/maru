@@ -116,6 +116,12 @@ export class FlowReal implements OnInit {
     }
 
     const seen = new Map<string, NodeSummary>();
+    // A promoted block has both an `expands` edge and a derived reference;
+    // it should appear once, as a child, not again as an association.
+    const structural = new Set([
+      ...this.parents().map((node) => node.id),
+      ...this.children().map((node) => node.id),
+    ]);
 
     for (const edge of graph.edges) {
       if (edge.type === 'expands') {
@@ -129,7 +135,7 @@ export class FlowReal implements OnInit {
       const other = edge.from === focus ? edge.to : edge.from;
       const summary = this.summaryOf(other);
 
-      if (summary && summary.status !== 'parked') {
+      if (summary && summary.status !== 'parked' && !structural.has(summary.id)) {
         seen.set(summary.id, summary);
       }
     }

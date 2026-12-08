@@ -1,5 +1,5 @@
 import { Editor } from '@tiptap/core';
-import { createMaruEditorExtensions } from './block-schema';
+import { createMaruEditorExtensions, newBlockId } from './block-schema';
 
 function createEditor(): Editor {
   return new Editor({
@@ -34,6 +34,10 @@ function createEditor(): Editor {
 }
 
 describe('block schema', () => {
+  it('generates ULID block ids so a block can become a node later', () => {
+    expect(newBlockId()).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
+  });
+
   it('hides a collapsed subtree with a decoration and keeps the blocks', () => {
     const editor = createEditor();
 

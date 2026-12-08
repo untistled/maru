@@ -39,7 +39,16 @@
     >
       &lt;/&gt;
     </button>
-    <span class="doc-editor-hint">Enter 新建块 · Tab / Shift+Tab 缩进</span>
+    <button
+      type="button"
+      class="doc-editor-btn doc-editor-promote"
+      [disabled]="!nodeId"
+      title="把光标所在的块提升为节点"
+      (click)="promoteCurrent()"
+    >
+      ↗
+    </button>
+    <span class="doc-editor-hint">Enter 新建块 · Tab / Shift+Tab 缩进 · ↗ 提升当前块</span>
   </div>
 
   <div #editorHost class="doc-editor-host" [class.hidden]="!nodeId"></div>

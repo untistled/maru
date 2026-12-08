@@ -6,16 +6,15 @@ import { StarterKit } from '@tiptap/starter-kit';
 import { joinBackward, splitBlock } from '@tiptap/pm/commands';
 import { Plugin, TextSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { newUlid } from '../core/ids';
 import { hiddenByCollapse, moveOutline, type DropPosition } from './outline';
 
 const MAX_INDENT = 6;
 
 export function newBlockId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-
-  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  // Block ids share the node namespace: promoting a block makes its id the
+  // node id, and the Rust side only accepts ULIDs.
+  return newUlid();
 }
 
 const MaruDocument = Document.extend({

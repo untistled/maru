@@ -1394,6 +1394,33 @@ mod tests {
         })
     }
 
+    fn test_node_with(id: &str, blocks: Vec<Value>) -> Value {
+        json!({
+          "version": 1,
+          "id": id,
+          "kind": "thought",
+          "status": "active",
+          "tags": [],
+          "blocks": blocks,
+          "lastTouchedAt": "2026-01-01T00:00:00.000Z",
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        })
+    }
+
+    fn test_block(id: &str, parent: Option<&str>, order: &str, content: &str) -> Value {
+        json!({
+          "id": id,
+          "parentId": parent,
+          "order": order,
+          "content": content,
+          "type": "text",
+          "collapsed": false,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "updatedAt": "2026-01-01T00:00:00.000Z"
+        })
+    }
+
     #[test]
     fn validates_ids() {
         assert!(valid_id(&test_id()));
@@ -1841,6 +1868,93 @@ mod tests {
                 .unwrap()
                 .iter()
                 .all(|edge| edge["type"] != "references")
+        );
+    }
+
+    #[test]
+    fn applies_a_promotion_transaction() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let at = "2026-01-01T00:00:00.000Z";
+
+        let source_id = format!("01J{}", "6".repeat(23));
+        let promoted_id = format!("01J{}", "7".repeat(23));
+        let child_id = format!("01J{}", "8".repeat(23));
+        let other_id = format!("01J{}", "9".repeat(23));
+        let link_id = format!("01J{}", "A".repeat(23));
+
+        let mut link = test_block(
+            &link_id,
+            Some(&source_id),
+            "a0",
+            &format!("(({promoted_id}))"),
+        );
+        link["inline"] = json!([{
+            "type": "blockRef",
+            "attrs": { "id": promoted_id.clone() }
+        }]);
+
+        let source = test_node_with(
+            &source_id,
+            vec![
+                test_block(&source_id, None, "a0", "Source"),
+                link,
+                test_block(&other_id, Some(&source_id), "a1", "Other"),
+            ],
+        );
+
+        let promoted = test_node_with(
+            &promoted_id,
+            vec![
+                test_block(&promoted_id, None, "a0", "Promoted"),
+                test_block(&child_id, Some(&promoted_id), "a0", "Child"),
+            ],
+        );
+
+        apply_ops_at(
+            &root,
+            "block.promote",
+            &[
+                VaultOp::WriteNode { node: promoted },
+                VaultOp::WriteNode { node: source },
+                VaultOp::AddEdge {
+                    edge: json!({
+                        "id": "edge-promote",
+                        "from": source_id.clone(),
+                        "to": promoted_id.clone(),
+                        "type": "expands",
+                        "createdAt": at
+                    }),
+                },
+            ],
+            &writes,
+        )
+        .unwrap();
+
+        let manifest = manifest_at(&root).unwrap();
+        assert_eq!(manifest.nodes.len(), 2);
+
+        let source_file = read_json(&node_path(&root, &source_id).unwrap()).unwrap();
+        let ids: Vec<&str> = source_file["blocks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|block| block["id"].as_str())
+            .collect();
+        assert!(!ids.contains(&promoted_id.as_str()));
+        assert!(ids.contains(&link_id.as_str()));
+
+        let edges = manifest.graph["edges"].as_array().unwrap();
+        assert!(
+            edges
+                .iter()
+                .any(|edge| edge["type"] == "expands" && edge["to"] == promoted_id)
+        );
+        assert!(
+            edges
+                .iter()
+                .any(|edge| edge["type"] == "references" && edge["to"] == promoted_id)
         );
     }
 }

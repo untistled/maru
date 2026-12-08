@@ -11,7 +11,10 @@ import {
 } from '@angular/core';
 import { Editor } from '@tiptap/core';
 import { nodeTitle, setNodeTitle } from '../core/block-tree';
+import { createEdge } from '../core/graph';
 import { nowIso } from '../core/ids';
+import { promoteBlock } from '../core/promote';
+import { toNodeFile } from '../core/serialization';
 import type { MaruNode } from '../core/types';
 import { VaultService } from '../services/vault.service';
 import { createMaruEditorExtensions } from './block-schema';
@@ -37,6 +40,7 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   private currentNode: MaruNode | null = null;
   private suppressUpdate = false;
   private saveTimer: number | null = null;
+  private promoting = false;
 
   constructor(private readonly vault: VaultService) {}
 
@@ -117,6 +121,73 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
 
   toggleCode(): void {
     this.editor?.chain().focus().toggleCode().run();
+  }
+
+  private currentBlockId(): string | null {
+    const editor = this.editor;
+    if (!editor) {
+      return null;
+    }
+
+    const { $from } = editor.state.selection;
+    if ($from.depth < 1) {
+      return null;
+    }
+
+    const block = $from.node($from.depth);
+    if (block.type.name !== 'block') {
+      return null;
+    }
+
+    const id = block.attrs['id'];
+    return typeof id === 'string' && id ? id : null;
+  }
+
+  /**
+   * Promotes the block under the caret into its own node. The write is one
+   * transaction: new node first (so the link resolves), then the source, then
+   * the `expands` edge.
+   */
+  async promoteCurrent(): Promise<void> {
+    const node = this.currentNode;
+    const blockId = this.currentBlockId();
+
+    if (!node || this.promoting) {
+      return;
+    }
+
+    if (!blockId) {
+      this.status.set('先把光标放进一个块');
+      return;
+    }
+
+    this.promoting = true;
+    await this.flush();
+
+    const { source, promoted } = promoteBlock(node, blockId);
+    const edge = createEdge({ from: node.id, to: promoted.id, type: 'expands' });
+
+    this.status.set('提升中…');
+
+    const result = await this.vault.apply(
+      [
+        { op: 'writeNode', node: toNodeFile(promoted) },
+        { op: 'writeNode', node: toNodeFile(source) },
+        { op: 'addEdge', edge },
+      ],
+      'block.promote',
+    );
+
+    this.promoting = false;
+
+    if (!result) {
+      this.status.set('提升失败');
+      return;
+    }
+
+    this.currentNode = source;
+    await this.loadNode(source.id);
+    this.status.set('已提升');
   }
 
   onTitleInput(event: Event): void {
