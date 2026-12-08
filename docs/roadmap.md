@@ -89,7 +89,12 @@
    - P1（已完成）：`meta` Y.Doc（边/状态/位置/标签/标题/墓碑）、本地 outbox、`<syncDir>/<vaultId>/updates/<deviceId>.log`、5 秒轮询、增量投影、双设备收敛测试。
    - P2（待做）：outbox/日志压缩与 checkpoint、附件 blob、并发提升语义、时钟偏差处理、恢复后 outbox 重置。
 2. 设置与备份（已完成）：快照列表 / 恢复、立即备份、tombstone 清理；同步诊断已接入设置面板。
-3. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
+3. **外观与窗口修饰（待做）**：系统原生标题栏偏空，改为 Maru 自定义窗口 chrome。
+   - `decorations: false` + 自绘标题栏：拖拽区、应用名/Vault 名、最小化/最大化/关闭。
+   - 保留双击最大化、系统菜单、键盘快捷键和 Windows Snap / Linux 窗口管理器行为。
+   - 标题栏与 Flow/Atlas 的墨纸风格统一；窄窗口下收纳控件，不遮挡线索栏。
+   - macOS 红绿灯、Windows 控件图标、Linux 无边框窗口分别验证；提供设置开关回退到原生标题栏。
+4. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
 
 ## 不变量
 
