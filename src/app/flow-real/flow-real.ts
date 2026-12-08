@@ -8,9 +8,10 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { addEdge, createEdge } from '../core/graph';
+import { createNode } from '../core/block-tree';
+import { createEdge } from '../core/graph';
 import { nowIso } from '../core/ids';
-import { emptyGraph } from '../core/serialization';
+import { toNodeFile } from '../core/serialization';
 import type { EdgeType } from '../core/types';
 import { DocumentEditor } from '../editor/document-editor';
 import { demoManifest } from '../services/demo-vault';
@@ -333,26 +334,24 @@ export class FlowReal implements OnInit {
     }
 
     this.creating.set(true);
-    const node = await this.vault.createThought(title);
-    if (!node) {
-      this.creating.set(false);
+
+    const node = createNode({ title });
+    const edge = createEdge({ from: focus, to: node.id, type });
+
+    const result = await this.vault.apply(
+      [
+        { op: 'writeNode', node: toNodeFile(node) },
+        { op: 'addEdge', edge },
+      ],
+      'node.create+edge.create',
+    );
+
+    this.creating.set(false);
+
+    if (!result) {
       return;
     }
 
-    const graph = this.vault.graph() ?? emptyGraph();
-    const edge = createEdge({
-      from: focus,
-      to: node.id,
-      type,
-    });
-
-    await this.vault.writeGraph(addEdge(graph, edge));
-    await this.vault.appendJournal('edge.create', {
-      from: focus,
-      to: node.id,
-      type,
-    });
-    this.creating.set(false);
     this.focus(node.id, 'push');
   }
 
@@ -553,26 +552,24 @@ export class FlowReal implements OnInit {
     }
 
     this.creating.set(true);
-    const node = await this.vault.createThought(title, 'thought', 'parked');
-    if (!node) {
-      this.creating.set(false);
+
+    const node = createNode({ title, status: 'parked' });
+    const edge = createEdge({ from: focus, to: node.id, type: 'relates' });
+
+    const result = await this.vault.apply(
+      [
+        { op: 'writeNode', node: toNodeFile(node) },
+        { op: 'addEdge', edge },
+      ],
+      'node.park',
+    );
+
+    this.creating.set(false);
+
+    if (!result) {
       return;
     }
 
-    const graph = this.vault.graph() ?? emptyGraph();
-    const edge = createEdge({
-      from: focus,
-      to: node.id,
-      type: 'relates',
-    });
-
-    await this.vault.writeGraph(addEdge(graph, edge));
-    await this.vault.appendJournal('edge.create', {
-      from: focus,
-      to: node.id,
-      type: 'relates',
-    });
-    this.creating.set(false);
     this.parkDraft.set('');
     this.parkOpen.set(false);
   }
@@ -587,20 +584,7 @@ export class FlowReal implements OnInit {
       return;
     }
 
-    const node = await this.vault.readNode(id);
-    if (!node) {
-      return;
-    }
-
-    const summary = await this.vault.writeNode({
-      ...node,
-      status: 'active',
-      updatedAt: nowIso(),
-    });
-
-    if (summary) {
-      await this.vault.appendJournal('node.restore', { id });
-    }
+    await this.vault.apply([{ op: 'setNodeStatus', id, status: 'active' }], 'node.restore');
   }
 
   formatTime(iso: string): string {

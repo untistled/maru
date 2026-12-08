@@ -1,11 +1,14 @@
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, State};
 
@@ -15,11 +18,19 @@ const JOURNAL_FILE: &str = ".maru/journal/ops.jsonl";
 const INDEX_FILE: &str = ".maru/index.sqlite";
 const INDEX_SCHEMA: &str = "1";
 const NODES_DIR: &str = "nodes";
+const META_DIR: &str = ".maru";
+const WRITE_IGNORE_WINDOW: Duration = Duration::from_secs(2);
+
+static TX_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Default)]
 pub struct VaultState {
     root: Mutex<Option<PathBuf>>,
     watcher: Mutex<Option<RecommendedWatcher>>,
+    /// Paths this process just wrote. Watcher events for them are our own echo.
+    writes: Arc<Mutex<HashMap<PathBuf, Instant>>>,
+    /// Serializes every write transaction in this vault.
+    write_lock: Mutex<()>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -41,6 +52,50 @@ pub struct VaultManifest {
     pub nodes: Vec<NodeSummary>,
     pub graph: Value,
     pub journal: Vec<Value>,
+}
+
+/// The only way to mutate a vault. Every variant is applied inside one
+/// journaled transaction (see `apply_ops_at`).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum VaultOp {
+    WriteNode { node: Value },
+    AddEdge { edge: Value },
+    RemoveEdge { id: String },
+    SetNodeStatus { id: String, status: String },
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyResult {
+    pub tx_id: String,
+    pub nodes: Vec<NodeSummary>,
+    pub graph: Value,
+}
+
+fn next_tx_id() -> String {
+    let millis = chrono::Utc::now().timestamp_millis();
+    let seq = TX_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("tx-{millis:013}-{seq:06}")
+}
+
+fn mark_write(writes: &Mutex<HashMap<PathBuf, Instant>>, path: &Path) {
+    if let Ok(mut map) = writes.lock() {
+        let now = Instant::now();
+        map.retain(|_, at| now.duration_since(*at) < Duration::from_secs(10));
+        map.insert(path.to_path_buf(), now);
+    }
+}
+
+fn is_recent_write(writes: &Mutex<HashMap<PathBuf, Instant>>, path: &Path) -> bool {
+    writes
+        .lock()
+        .map(|map| {
+            map.get(path)
+                .map(|at| at.elapsed() < WRITE_IGNORE_WINDOW)
+                .unwrap_or(false)
+        })
+        .unwrap_or(false)
 }
 
 fn valid_id(id: &str) -> bool {
@@ -510,13 +565,43 @@ pub fn list_nodes_at(root: &Path) -> Result<Vec<NodeSummary>, String> {
     Ok(nodes)
 }
 
+/// Reads the last `limit` journal lines without loading the whole file.
+/// Journals are append-only and grow for the life of a vault, so a full
+/// `read_to_string` on every manifest refresh would eventually dominate.
 fn read_journal_tail(root: &Path, limit: usize) -> Result<Vec<Value>, String> {
+    if limit == 0 {
+        return Ok(Vec::new());
+    }
+
     let path = journal_path(root);
     if !path.exists() {
         return Ok(Vec::new());
     }
 
-    let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    const CHUNK: u64 = 32 * 1024;
+
+    let mut file = fs::File::open(&path).map_err(|error| error.to_string())?;
+    let mut position = file.metadata().map_err(|error| error.to_string())?.len();
+    let mut text = String::new();
+
+    while position > 0 && text.lines().filter(|line| !line.trim().is_empty()).count() <= limit {
+        let size = CHUNK.min(position);
+        position -= size;
+        file.seek(SeekFrom::Start(position))
+            .map_err(|error| error.to_string())?;
+
+        let mut chunk = vec![0u8; size as usize];
+        file.read_exact(&mut chunk)
+            .map_err(|error| error.to_string())?;
+
+        // A chunk boundary can split a UTF-8 character. That only ever affects
+        // the first line of the buffer, which is dropped below once we have
+        // more lines than `limit`.
+        let mut combined = String::from_utf8_lossy(&chunk).into_owned();
+        combined.push_str(&text);
+        text = combined;
+    }
+
     let lines: Vec<&str> = text
         .lines()
         .filter(|line| !line.trim().is_empty())
@@ -537,7 +622,7 @@ fn read_journal_tail(root: &Path, limit: usize) -> Result<Vec<Value>, String> {
 pub fn manifest_at(root: &Path) -> Result<VaultManifest, String> {
     let graph = read_json(&graph_path(root))?;
     let nodes = list_nodes_at(root)?;
-    let journal = read_journal_tail(root, 200)?;
+    let journal = read_journal_tail(root, 100)?;
 
     Ok(VaultManifest {
         root: root.to_string_lossy().to_string(),
@@ -547,7 +632,11 @@ pub fn manifest_at(root: &Path) -> Result<VaultManifest, String> {
     })
 }
 
-pub fn write_node_at(root: &Path, node: &Value) -> Result<NodeSummary, String> {
+pub fn write_node_at(
+    root: &Path,
+    node: &Value,
+    writes: &Mutex<HashMap<PathBuf, Instant>>,
+) -> Result<NodeSummary, String> {
     let id = node
         .get("id")
         .and_then(Value::as_str)
@@ -558,6 +647,7 @@ pub fn write_node_at(root: &Path, node: &Value) -> Result<NodeSummary, String> {
     }
 
     let path = node_path(root, id)?;
+    mark_write(writes, &path);
     write_json(&path, node)?;
     update_index_at(root, node);
 
@@ -565,7 +655,11 @@ pub fn write_node_at(root: &Path, node: &Value) -> Result<NodeSummary, String> {
         .ok_or_else(|| "Node could not be summarized".to_string())
 }
 
-pub fn write_graph_at(root: &Path, graph: &Value) -> Result<(), String> {
+pub fn write_graph_at(
+    root: &Path,
+    graph: &Value,
+    writes: &Mutex<HashMap<PathBuf, Instant>>,
+) -> Result<(), String> {
     if graph.get("version").and_then(Value::as_u64) != Some(1) {
         return Err("Unsupported graph version".to_string());
     }
@@ -574,7 +668,9 @@ pub fn write_graph_at(root: &Path, graph: &Value) -> Result<(), String> {
         return Err("Graph edges must be an array".to_string());
     }
 
-    write_json(&graph_path(root), graph)
+    let path = graph_path(root);
+    mark_write(writes, &path);
+    write_json(&path, graph)
 }
 
 pub fn append_journal_at(root: &Path, entry: &Value) -> Result<(), String> {
@@ -608,6 +704,182 @@ fn read_journal_at(root: &Path, limit: usize) -> Result<Vec<Value>, String> {
     read_journal_tail(root, limit)
 }
 
+fn validate_node_value(node: &Value) -> Result<(), String> {
+    let id = node
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "Node is missing its id".to_string())?;
+
+    if !valid_id(id) {
+        return Err(format!("Invalid node id: {id}"));
+    }
+
+    if !node.get("blocks").map(Value::is_array).unwrap_or(false) {
+        return Err("Node is missing its blocks".to_string());
+    }
+
+    Ok(())
+}
+
+fn validate_edge_value(edge: &Value) -> Result<(), String> {
+    for field in ["id", "from", "to", "type"] {
+        if !edge.get(field).map(Value::is_string).unwrap_or(false) {
+            return Err(format!("Edge is missing {field}"));
+        }
+    }
+
+    for field in ["from", "to"] {
+        let id = edge.get(field).and_then(Value::as_str).unwrap_or_default();
+        if !valid_id(id) {
+            return Err(format!("Invalid edge endpoint: {id}"));
+        }
+    }
+
+    Ok(())
+}
+
+/// Journal entries record intent and order, not document bodies: node files
+/// stay the truth for content, so a journal never grows with block text.
+fn journal_descriptor(op: &VaultOp) -> Value {
+    match op {
+        VaultOp::WriteNode { node } => json!({
+            "op": "writeNode",
+            "id": node.get("id").and_then(Value::as_str).unwrap_or_default(),
+            "blocks": node
+                .get("blocks")
+                .and_then(Value::as_array)
+                .map(|blocks| blocks.len())
+                .unwrap_or(0),
+        }),
+        VaultOp::AddEdge { edge } => json!({ "op": "addEdge", "edge": edge }),
+        VaultOp::RemoveEdge { id } => json!({ "op": "removeEdge", "id": id }),
+        VaultOp::SetNodeStatus { id, status } => {
+            json!({ "op": "setNodeStatus", "id": id, "status": status })
+        }
+    }
+}
+
+/// The single write path. Order is fixed:
+/// lock → journal `tx` (fsynced) → atomic file writes → journal `tx.commit`.
+/// A `tx` without a matching commit is what a crash looks like; replay lands
+/// in M3, detection lands here.
+pub fn apply_ops_at(
+    root: &Path,
+    label: &str,
+    ops: &[VaultOp],
+    writes: &Mutex<HashMap<PathBuf, Instant>>,
+) -> Result<ApplyResult, String> {
+    if ops.is_empty() {
+        return Err("apply_ops needs at least one operation".to_string());
+    }
+
+    let mut graph = read_json(&graph_path(root))?;
+    let mut graph_dirty = false;
+    let mut summaries: Vec<NodeSummary> = Vec::new();
+    let at = chrono::Utc::now().to_rfc3339();
+
+    // Validate every op before writing the first byte.
+    for op in ops {
+        match op {
+            VaultOp::WriteNode { node } => validate_node_value(node)?,
+            VaultOp::AddEdge { edge } => validate_edge_value(edge)?,
+            VaultOp::RemoveEdge { id } => {
+                if id.is_empty() {
+                    return Err("Edge id is required".to_string());
+                }
+            }
+            VaultOp::SetNodeStatus { id, status } => {
+                if !valid_id(id) {
+                    return Err(format!("Invalid node id: {id}"));
+                }
+                if !matches!(status.as_str(), "active" | "parked" | "archived") {
+                    return Err(format!("Unknown node status: {status}"));
+                }
+            }
+        }
+    }
+
+    let tx_id = next_tx_id();
+    append_journal_at(
+        root,
+        &json!({
+            "id": tx_id,
+            "type": "tx",
+            "at": at,
+            "payload": {
+                "label": label,
+                "ops": ops.iter().map(journal_descriptor).collect::<Vec<_>>(),
+            },
+        }),
+    )?;
+
+    for op in ops {
+        match op {
+            VaultOp::WriteNode { node } => {
+                summaries.push(write_node_at(root, node, writes)?);
+            }
+            VaultOp::AddEdge { edge } => {
+                let edge_id = edge.get("id").and_then(Value::as_str).unwrap_or_default();
+                let exists = graph
+                    .get("edges")
+                    .and_then(Value::as_array)
+                    .map(|edges| {
+                        edges.iter().any(|candidate| {
+                            candidate.get("id").and_then(Value::as_str) == Some(edge_id)
+                        })
+                    })
+                    .unwrap_or(false);
+
+                if !exists && let Some(edges) = graph.get_mut("edges").and_then(Value::as_array_mut)
+                {
+                    edges.push(edge.clone());
+                    graph_dirty = true;
+                }
+            }
+            VaultOp::RemoveEdge { id } => {
+                if let Some(edges) = graph.get_mut("edges").and_then(Value::as_array_mut) {
+                    let before = edges.len();
+                    edges
+                        .retain(|edge| edge.get("id").and_then(Value::as_str) != Some(id.as_str()));
+
+                    if edges.len() != before {
+                        graph_dirty = true;
+                    }
+                }
+            }
+            VaultOp::SetNodeStatus { id, status } => {
+                let path = node_path(root, id)?;
+                let mut node = read_json(&path)?;
+                node["status"] = Value::String(status.clone());
+                node["updatedAt"] = Value::String(at.clone());
+                node["lastTouchedAt"] = Value::String(at.clone());
+
+                summaries.push(write_node_at(root, &node, writes)?);
+            }
+        }
+    }
+
+    if graph_dirty {
+        write_graph_at(root, &graph, writes)?;
+    }
+
+    append_journal_at(
+        root,
+        &json!({
+            "id": next_tx_id(),
+            "type": "tx.commit",
+            "at": chrono::Utc::now().to_rfc3339(),
+            "payload": { "txId": tx_id },
+        }),
+    )?;
+
+    Ok(ApplyResult {
+        tx_id,
+        nodes: summaries,
+        graph,
+    })
+}
+
 fn active_root(state: &State<'_, VaultState>) -> Result<PathBuf, String> {
     let guard = state
         .root
@@ -618,13 +890,28 @@ fn active_root(state: &State<'_, VaultState>) -> Result<PathBuf, String> {
 }
 
 fn is_internal(path: &Path) -> bool {
-    path.components().any(|component| match component {
-        Component::Normal(value) => value == ".maru",
-        _ => false,
-    }) || path.to_string_lossy().ends_with(".tmp")
+    if path
+        .components()
+        .any(|component| matches!(component, Component::Normal(value) if value == META_DIR))
+    {
+        return true;
+    }
+
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or_default();
+
+    // `tempfile` writes `.tmpXXXXXX` next to the target. Anything matching is
+    // our own atomic-write scaffolding, never user content.
+    name.starts_with(".tmp") || name.ends_with(".tmp")
 }
 
-fn start_watcher(app: AppHandle, root: &Path) -> Result<RecommendedWatcher, String> {
+fn start_watcher(
+    app: AppHandle,
+    root: &Path,
+    writes: Arc<Mutex<HashMap<PathBuf, Instant>>>,
+) -> Result<RecommendedWatcher, String> {
     let mut watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
         let Ok(event) = result else {
             return;
@@ -637,7 +924,7 @@ fn start_watcher(app: AppHandle, root: &Path) -> Result<RecommendedWatcher, Stri
         let paths: Vec<String> = event
             .paths
             .iter()
-            .filter(|path| !is_internal(path))
+            .filter(|path| !is_internal(path) && !is_recent_write(&writes, path))
             .map(|path| path.to_string_lossy().to_string())
             .collect();
 
@@ -674,7 +961,7 @@ fn activate_vault(
         *watcher = None;
     }
 
-    match start_watcher(app.clone(), &root) {
+    match start_watcher(app.clone(), &root, state.writes.clone()) {
         Ok(watcher) => {
             let mut slot = state
                 .watcher
@@ -764,27 +1051,29 @@ pub fn read_node(id: String, state: State<'_, VaultState>) -> Result<Value, Stri
 }
 
 #[tauri::command]
-pub fn write_node(node: Value, state: State<'_, VaultState>) -> Result<NodeSummary, String> {
+pub fn apply_ops(
+    ops: Vec<VaultOp>,
+    label: Option<String>,
+    state: State<'_, VaultState>,
+) -> Result<ApplyResult, String> {
     let root = active_root(&state)?;
-    write_node_at(&root, &node)
+    let _guard = state
+        .write_lock
+        .lock()
+        .map_err(|_| "Vault write lock is poisoned".to_string())?;
+
+    apply_ops_at(
+        &root,
+        label.as_deref().unwrap_or("apply"),
+        &ops,
+        state.writes.as_ref(),
+    )
 }
 
 #[tauri::command]
 pub fn read_graph(state: State<'_, VaultState>) -> Result<Value, String> {
     let root = active_root(&state)?;
     read_json(&graph_path(&root))
-}
-
-#[tauri::command]
-pub fn write_graph(graph: Value, state: State<'_, VaultState>) -> Result<(), String> {
-    let root = active_root(&state)?;
-    write_graph_at(&root, &graph)
-}
-
-#[tauri::command]
-pub fn append_journal(entry: Value, state: State<'_, VaultState>) -> Result<(), String> {
-    let root = active_root(&state)?;
-    append_journal_at(&root, &entry)
 }
 
 #[tauri::command]
@@ -880,8 +1169,9 @@ mod tests {
         let root = create_vault_at(&temp.path().join("vault")).unwrap();
         let id = test_id();
         let node = test_node(&id);
+        let writes = Mutex::new(HashMap::new());
 
-        let summary = write_node_at(&root, &node).unwrap();
+        let summary = write_node_at(&root, &node, &writes).unwrap();
         assert_eq!(summary.id, id);
         assert_eq!(summary.title, "Hello");
 
@@ -940,7 +1230,7 @@ mod tests {
           "updatedAt": "2026-01-01T00:00:00.000Z"
         });
 
-        write_node_at(&root, &node).unwrap();
+        write_node_at(&root, &node, &Mutex::new(HashMap::new())).unwrap();
 
         let by_title = search_index_at(&root, "完美主义", 10).unwrap();
         assert_eq!(by_title.len(), 1);
@@ -965,7 +1255,7 @@ mod tests {
         let root = create_vault_at(&temp.path().join("vault")).unwrap();
 
         let graph = empty_graph();
-        write_graph_at(&root, &graph).unwrap();
+        write_graph_at(&root, &graph, &Mutex::new(HashMap::new())).unwrap();
         assert_eq!(read_json(&graph_path(&root)).unwrap()["version"], 1);
 
         let entry = json!({
@@ -979,5 +1269,117 @@ mod tests {
         let tail = read_journal_at(&root, 10).unwrap();
         assert_eq!(tail.len(), 1);
         assert_eq!(tail[0]["type"], "node.create");
+    }
+
+    #[test]
+    fn ignores_temp_files_and_meta_dir() {
+        let root = Path::new("vault");
+
+        assert!(is_internal(&root.join("nodes").join(".tmpAbC123")));
+        assert!(is_internal(&root.join("nodes").join("legacy.tmp")));
+        assert!(is_internal(&root.join(".maru").join("index.sqlite")));
+        assert!(!is_internal(&root.join("nodes").join("01J.json")));
+        assert!(!is_internal(&root.join("graph.json")));
+    }
+
+    #[test]
+    fn remembers_our_own_writes_briefly() {
+        let writes = Mutex::new(HashMap::new());
+        let path = PathBuf::from("vault").join("nodes").join("01J.json");
+
+        mark_write(&writes, &path);
+        assert!(is_recent_write(&writes, &path));
+        assert!(!is_recent_write(
+            &writes,
+            Path::new("vault/nodes/other.json")
+        ));
+    }
+
+    #[test]
+    fn apply_ops_journals_then_writes() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let id = test_id();
+        let other = format!("01J{}", "1".repeat(23));
+        let node = test_node(&id);
+
+        let result = apply_ops_at(
+            &root,
+            "test",
+            &[
+                VaultOp::WriteNode { node: node.clone() },
+                VaultOp::AddEdge {
+                    edge: json!({
+                      "id": "edge-1",
+                      "from": id.clone(),
+                      "to": other.clone(),
+                      "type": "expands"
+                    }),
+                },
+            ],
+            &writes,
+        )
+        .unwrap();
+
+        assert_eq!(result.nodes.len(), 1);
+        assert_eq!(result.nodes[0].id, id);
+        assert_eq!(result.graph["edges"].as_array().unwrap().len(), 1);
+        assert!(root.join("nodes").join(format!("{id}.json")).exists());
+
+        let journal = read_journal_tail(&root, 10).unwrap();
+        assert_eq!(journal.len(), 2);
+        assert_eq!(journal[0]["type"], "tx");
+        assert_eq!(journal[1]["type"], "tx.commit");
+        assert_eq!(journal[1]["payload"]["txId"], result.tx_id);
+        assert_eq!(journal[0]["payload"]["label"], "test");
+    }
+
+    #[test]
+    fn deserializes_the_frontend_op_wire_format() {
+        let id = test_id();
+        let other = format!("01J{}", "1".repeat(23));
+
+        let ops: Vec<VaultOp> = serde_json::from_value(json!([
+            { "op": "writeNode", "node": test_node(&id) },
+            {
+                "op": "addEdge",
+                "edge": {
+                    "id": "edge-1",
+                    "from": id.clone(),
+                    "to": other.clone(),
+                    "type": "expands"
+                }
+            },
+            { "op": "setNodeStatus", "id": id.clone(), "status": "parked" },
+            { "op": "removeEdge", "id": "edge-1" }
+        ]))
+        .unwrap();
+
+        assert_eq!(ops.len(), 4);
+        assert!(matches!(ops[0], VaultOp::WriteNode { .. }));
+        assert!(matches!(ops[1], VaultOp::AddEdge { .. }));
+        assert!(matches!(ops[2], VaultOp::SetNodeStatus { .. }));
+        assert!(matches!(ops[3], VaultOp::RemoveEdge { .. }));
+    }
+
+    #[test]
+    fn apply_ops_validates_before_writing() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+
+        let result = apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::SetNodeStatus {
+                id: test_id(),
+                status: "unknown".to_string(),
+            }],
+            &writes,
+        );
+
+        assert!(result.is_err());
+        assert!(read_journal_tail(&root, 10).unwrap().is_empty());
     }
 }

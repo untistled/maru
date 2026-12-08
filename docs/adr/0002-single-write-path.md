@@ -1,6 +1,6 @@
 # 0002 · 单一写入口，journal 先于落盘
 
-- 状态：已接受，M2 实施中
+- 状态：已接受（M2 已实施）
 - 影响面：`src-tauri/src/vault.rs`、`src/app/services/vault.service.ts`
 
 ## 背景

@@ -86,7 +86,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Node / graph 序列化与校验。
 - [x] 25 个 core 单测。
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
-- [x] 6 个 Rust vault 测试（含 FTS5 中文搜索）。
+- [x] 10 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
 - [x] 25 core + 8 editor conversion = 33 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
@@ -101,6 +101,7 @@ bunx tauri build --bundles appimage,deb
 - [x] 真实 Atlas 第一版：全图、按 kind 聚类、问题/停泊/孤儿/最近筛选、inspector、双击回 Flow。
 - [x] Node summary 暴露 `lastTouchedAt`（“最近”镜头按真实触碰时间）。
 - [x] SQLite FTS5 搜索：标题 + 块内容、中文 trigram、两字查询 LIKE 回退、索引随写入更新。
+- [x] 单一写入口 `apply_ops`：journal-first、原子落盘、watcher 忽略自写与临时文件。
 - [ ] 拖拽 / 折叠 / 块引用 picker。
 - [ ] Atlas 自由布局 / 相机平移缩放 / 小地图 / 保存位置。
 - [ ] 搜索结果直接跳到块（当前跳到节点）。
@@ -192,13 +193,13 @@ bunx tauri dev
 # Flow 里按 Ctrl+K
 ```
 
-- 索引在 `<vault>/.maru/index.sqlite`，打开 vault 时重建；`write_node` 后增量更新。
+- 索引在 `<vault>/.maru/index.sqlite`，打开 vault 时重建；每次 `apply_ops` 后增量更新。
 - 两张 FTS5 表：`node_fts`（标题）和 `block_fts`（块内容，带 node/block id）。
 - 中文用 `tokenize = 'trigram'`：3 字及以上走 FTS `MATCH`；两字查询（如“完美”）自动回退到 `LIKE`，避免 trigram 无法匹配。
 - `Ctrl+K` 结果现在显示标题、块内容 snippet，并标注来自“块”。
 - 结果按节点去重，标题命中优先；当前点击仍跳到节点，块级定位后置。
 - 索引只跟随 Maru 自己的写入；外部手改文件后，重新打开 vault 才会重建。外部编辑冲突提示后续一起处理。
-- 6 个 Rust 测试，包含中文标题、块内容、两字查询回退和空结果。
+- 10 个 Rust 测试，包含中文标题、块内容、两字查询回退和空结果。
 
 ![Flow FTS search](design/screenshots/flow-search.png)
 
@@ -293,7 +294,7 @@ docs/                     产品概览、路线图与 ADR
 - Tauri vault repository 基础版已接：node JSON / graph.json / journal / watcher；还没接 app settings、冲突提示、journal snapshots 和单篇历史。
 - TipTap 已接进 Vault spike 的真实编辑器和 Flow 的 Document peek；拖拽/折叠/引用 picker 还未完成。
 - Flow 真实数据基础版已接：1 跳邻居、聚焦、新想法/子节点、四种关联类型、停泊、breadcrumb、同层下拉、历史、Ctrl+K 搜索跳转。
-- SQLite FTS5 搜索已接：标题 + 块内容、中文 trigram、两字 LIKE 回退；索引随 `write_node` 增量更新，外部改动需重开 vault 或手动 reindex。
+- SQLite FTS5 搜索已接：标题 + 块内容、中文 trigram、两字 LIKE 回退；索引随 `apply_ops` 增量更新，外部改动需重开 vault 或手动 reindex。
 - 默认入口是真实 Flow；`?mockup=1` 保留静态视觉壳。
 - 真实 Atlas 第一版已接：全图、kind 聚类、四种筛选、inspector、双击回 Flow；相机/自由布局/小地图/保存视图未完成。
 - 搜索结果目前跳到节点，块级定位未完成。

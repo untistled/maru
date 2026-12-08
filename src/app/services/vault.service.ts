@@ -3,19 +3,34 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { createNode } from '../core/block-tree';
-import { newUlid, nowIso } from '../core/ids';
 import { fromNodeFile, toNodeFile } from '../core/serialization';
 import type { JournalEntry } from '../core/journal';
-import type { GraphFile, MaruNode, NodeFile, NodeKind, NodeStatus } from '../core/types';
+import type { Edge, GraphFile, MaruNode, NodeFile, NodeKind, NodeStatus } from '../core/types';
 
 export interface NodeSummary {
   id: string;
   title: string;
   kind: NodeKind;
-  status: string;
+  status: NodeStatus;
   updatedAt: string;
   lastTouchedAt: string;
   file: string;
+}
+
+/**
+ * Mirrors `VaultOp` in src-tauri/src/vault.rs. This is the only shape the
+ * backend accepts for writes, so derived data can never leak into files.
+ */
+export type VaultOp =
+  | { op: 'writeNode'; node: NodeFile }
+  | { op: 'addEdge'; edge: Edge }
+  | { op: 'removeEdge'; id: string }
+  | { op: 'setNodeStatus'; id: string; status: NodeStatus };
+
+export interface ApplyResult {
+  txId: string;
+  nodes: NodeSummary[];
+  graph: GraphFile;
 }
 
 export interface VaultManifest {
@@ -160,20 +175,28 @@ export class VaultService {
     }
   }
 
-  async writeNode(node: MaruNode): Promise<NodeSummary | null> {
+  /**
+   * The single write entry point. Patches the in-memory manifest with what the
+   * backend returns; it must never trigger a full `get_vault` rescan.
+   */
+  async apply(ops: VaultOp[], label = 'apply'): Promise<ApplyResult | null> {
     if (!this.isTauri) {
       return null;
     }
 
-    const summary = await this.run(() =>
-      invoke<NodeSummary>('write_node', { node: toNodeFile(node) }),
-    );
+    const result = await this.run(() => invoke<ApplyResult>('apply_ops', { ops, label }));
 
-    if (summary) {
-      await this.refresh();
+    if (result) {
+      this.patch(result);
     }
 
-    return summary;
+    return result;
+  }
+
+  async writeNode(node: MaruNode): Promise<NodeSummary | null> {
+    const result = await this.apply([{ op: 'writeNode', node: toNodeFile(node) }], 'node.update');
+
+    return result?.nodes.find((summary) => summary.id === node.id) ?? null;
   }
 
   async createThought(
@@ -182,15 +205,9 @@ export class VaultService {
     status: NodeStatus = 'active',
   ): Promise<MaruNode | null> {
     const node = createNode({ title, kind, status });
-    const summary = await this.writeNode(node);
+    const result = await this.apply([{ op: 'writeNode', node: toNodeFile(node) }], 'node.create');
 
-    if (!summary) {
-      return null;
-    }
-
-    await this.appendJournal('node.create', { id: node.id, title, status });
-    await this.refresh();
-    return node;
+    return result ? node : null;
   }
 
   async readGraph(): Promise<GraphFile | null> {
@@ -199,15 +216,6 @@ export class VaultService {
     }
 
     return this.run(() => invoke<GraphFile>('read_graph'));
-  }
-
-  async writeGraph(graph: GraphFile): Promise<void> {
-    if (!this.isTauri) {
-      return;
-    }
-
-    await this.runVoid(() => invoke<void>('write_graph', { graph }));
-    await this.refresh();
   }
 
   async search(query: string, limit = 12): Promise<SearchHit[]> {
@@ -228,21 +236,23 @@ export class VaultService {
     await this.runVoid(() => invoke<void>('reindex_vault'));
   }
 
-  async appendJournal(type: string, payload: unknown): Promise<JournalEntry | null> {
-    if (!this.isTauri) {
-      return null;
+  private patch(result: ApplyResult): void {
+    const current = this.manifest();
+    if (!current) {
+      return;
     }
 
-    const entry: JournalEntry = {
-      id: newUlid(),
-      type,
-      at: nowIso(),
-      payload,
-    };
+    const changed = new Map(result.nodes.map((summary) => [summary.id, summary]));
+    const nodes = current.nodes.map((summary) => changed.get(summary.id) ?? summary);
 
-    const ok = await this.runVoid(() => invoke<void>('append_journal', { entry }));
+    for (const summary of result.nodes) {
+      if (!nodes.some((node) => node.id === summary.id)) {
+        nodes.push(summary);
+      }
+    }
 
-    return ok ? entry : null;
+    nodes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    this.manifest.set({ ...current, nodes, graph: result.graph });
   }
 
   private async attachListener(): Promise<void> {

@@ -201,10 +201,6 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
 
-    await this.vault.appendJournal('node.update', {
-      id: node.id,
-      title: nodeTitle(node),
-    });
     this.status.set('已保存');
   }
 }

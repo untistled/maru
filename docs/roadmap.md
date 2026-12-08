@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 33 个单测（core 24 + 编辑器 8 + 壳 1），Rust 6 个（含 FTS5 中文）。
+- 前端 33 个单测（core 24 + 编辑器 8 + 壳 1），Rust 11 个（含 FTS5 中文、单一写入口、临时文件过滤）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（journal、index.sqlite、backups、vault.json）。
 
@@ -30,7 +30,7 @@
 
 **验收**：`bun run build`、`bunx ng test --watch=false`（33 绿）、`cargo test`（6 绿）、`bunx tauri dev` 可开真实 Flow。
 
-### B · 单一写入口
+### B · 单一写入口（已完成）
 
 - Rust 用 `apply_ops(ops[])` 取代 `write_node` / `write_graph` / `append_journal` 三个写命令。
 - 一次调用：取写锁 → journal 记 `tx` 并 fsync → 原子落盘 → 记 `tx.commit` → 更新索引 → 返回 summaries + graph。

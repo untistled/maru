@@ -1,5 +1,6 @@
 import { createEdge } from '../core/graph';
 import { emptyGraph } from '../core/serialization';
+import type { NodeStatus } from '../core/types';
 import type { NodeSummary, VaultManifest } from './vault.service';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -17,7 +18,7 @@ export function demoManifest(): VaultManifest {
     title: string,
     kind: NodeSummary['kind'] = 'thought',
     options: {
-      status?: string;
+      status?: NodeStatus;
       lastTouchedDays?: number;
     } = {},
   ): NodeSummary => {
