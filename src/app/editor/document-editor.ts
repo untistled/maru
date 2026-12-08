@@ -25,6 +25,7 @@ import { docToNode, nodeToDoc, type TiptapDoc } from './node-doc';
 })
 export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   @Input() nodeId: string | null = null;
+  @Input() revealBlockId: string | null = null;
 
   @ViewChild('editorHost', { static: true })
   private editorHost!: ElementRef<HTMLDivElement>;
@@ -68,7 +69,14 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (!changes['nodeId'] || !this.editor) {
+    if (!changes['nodeId']) {
+      if (changes['revealBlockId'] && this.editor && this.currentNode) {
+        queueMicrotask(() => this.revealBlock(this.revealBlockId));
+      }
+      return;
+    }
+
+    if (!this.editor) {
       return;
     }
 
@@ -152,6 +160,7 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     this.editor?.commands.setContent(nodeToDoc(node) as never);
     queueMicrotask(() => {
       this.suppressUpdate = false;
+      this.revealBlock(this.revealBlockId);
     });
     this.status.set('已载入');
   }
@@ -202,5 +211,24 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     }
 
     this.status.set('已保存');
+  }
+
+  /** Search can land on a block, not just a node: scroll there and wash it. */
+  private revealBlock(blockId: string | null): void {
+    if (!blockId) {
+      return;
+    }
+
+    const target = Array.from(
+      this.editorHost.nativeElement.querySelectorAll<HTMLElement>('[data-id]'),
+    ).find((element) => element.dataset['id'] === blockId);
+
+    if (!target) {
+      return;
+    }
+
+    target.scrollIntoView({ block: 'center' });
+    target.classList.add('maru-block-flash');
+    window.setTimeout(() => target.classList.remove('maru-block-flash'), 1400);
   }
 }

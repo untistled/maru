@@ -1,8 +1,9 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import { open } from '@tauri-apps/plugin-dialog';
-import { createNode } from '../core/block-tree';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import { createNode, nodeTitle } from '../core/block-tree';
+import { nodeToMarkdown } from '../core/export';
 import { fromNodeFile, toNodeFile } from '../core/serialization';
 import type { JournalEntry } from '../core/journal';
 import type {
@@ -222,6 +223,25 @@ export class VaultService {
     return result ? node : null;
   }
 
+  async exportNode(node: MaruNode): Promise<boolean> {
+    if (!this.isTauri) {
+      return false;
+    }
+
+    const path = await save({
+      defaultPath: `${fileStem(nodeTitle(node))}.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+
+    if (!path) {
+      return false;
+    }
+
+    return this.runVoid(() =>
+      invoke<void>('export_markdown', { path, contents: nodeToMarkdown(node) }),
+    );
+  }
+
   async readGraph(): Promise<GraphFile | null> {
     if (!this.isTauri) {
       return null;
@@ -327,4 +347,13 @@ export class VaultService {
 
     return String(error);
   }
+}
+
+function fileStem(title: string): string {
+  const cleaned = title
+    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return cleaned.slice(0, 60) || 'untitled';
 }

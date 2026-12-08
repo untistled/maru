@@ -1313,6 +1313,19 @@ pub fn read_graph(state: State<'_, VaultState>) -> Result<Value, String> {
     read_json(&graph_path(&root))
 }
 
+/// Writes an exported Markdown file wherever the save dialog points. Kept out
+/// of `apply_ops` because it is not vault state.
+#[tauri::command]
+pub fn export_markdown(path: String, contents: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+
+    if target.file_name().is_none() {
+        return Err("Choose a file name".to_string());
+    }
+
+    atomic_write(&target, contents.as_bytes())
+}
+
 #[tauri::command]
 pub fn read_journal(
     limit: Option<usize>,

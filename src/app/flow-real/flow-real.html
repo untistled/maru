@@ -67,6 +67,15 @@
         <button type="button" class="ghost-btn" [disabled]="creating()" (click)="newThought()">
           新想法
         </button>
+        <button
+          type="button"
+          class="icon-btn"
+          [disabled]="!focusId()"
+          (click)="exportCurrent()"
+          title="导出 Markdown"
+        >
+          ↧
+        </button>
         <button type="button" class="ghost-btn" (click)="openVault()">切换 Vault</button>
         <button type="button" class="icon-btn" (click)="toggleSearch()" title="搜索 (Ctrl+K)">
           ⌕
@@ -186,7 +195,7 @@
         />
         <div class="flow-search-results">
           @for (hit of searchResults(); track hit.nodeId) {
-            <button type="button" class="flow-search-item" (click)="chooseSearch(hit.nodeId)">
+            <button type="button" class="flow-search-item" (click)="chooseSearch(hit)">
               <span class="flow-search-text">
                 <span class="flow-search-title">{{ hit.title }}</span>
                 @if (hit.snippet) {
@@ -392,7 +401,7 @@
       <aside class="doc-panel" [class.open]="docOpen()">
         @if (docOpen()) {
           <div class="flow-doc-wrap">
-            <app-document-editor [nodeId]="focusId()" />
+            <app-document-editor [nodeId]="focusId()" [revealBlockId]="revealBlockId()" />
           </div>
         }
       </aside>

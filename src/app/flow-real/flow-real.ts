@@ -52,6 +52,7 @@ export class FlowReal implements OnInit {
   readonly searchQuery = signal('');
   readonly searchResults = signal<SearchHit[]>([]);
   readonly searching = signal(false);
+  readonly revealBlockId = signal<string | null>(null);
   private searchTimer: number | null = null;
   private searchSeq = 0;
 
@@ -263,6 +264,18 @@ export class FlowReal implements OnInit {
     }
   }
 
+  async exportCurrent(): Promise<void> {
+    const id = this.focusId();
+    if (!id) {
+      return;
+    }
+
+    const node = await this.vault.readNode(id);
+    if (node) {
+      await this.vault.exportNode(node);
+    }
+  }
+
   async newChild(): Promise<void> {
     await this.createLinked('expands', '未命名想法');
   }
@@ -427,15 +440,20 @@ export class FlowReal implements OnInit {
     }, 120);
   }
 
-  chooseSearch(id: string): void {
+  chooseSearch(hit: SearchHit): void {
     this.searchOpen.set(false);
-    this.focus(id);
+    this.revealBlockId.set(hit.blockId);
+    this.focus(hit.nodeId);
+
+    if (hit.blockId) {
+      this.openDoc();
+    }
   }
 
   chooseFirstSearch(): void {
     const first = this.searchResults()[0];
     if (first) {
-      this.chooseSearch(first.nodeId);
+      this.chooseSearch(first);
     }
   }
 

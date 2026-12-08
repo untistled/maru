@@ -18,6 +18,7 @@ pub fn run() {
             vault::search_vault,
             vault::reindex_vault,
             vault::vault_root,
+            vault::export_markdown,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
