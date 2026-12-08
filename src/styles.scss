@@ -1593,12 +1593,42 @@ body.still .enso-ring path {
   border-radius: 50%;
   background: var(--muted);
   opacity: 0.55;
+  cursor: pointer;
 }
 
 .maru-block:not([data-indent='0']) .maru-bullet {
   background: transparent;
   border: 1px solid var(--muted);
   opacity: 0.65;
+}
+
+/* Collapsed block: hollow ring, and its subtree is hidden but still in the doc. */
+.maru-block[data-collapsed='true'] .maru-bullet {
+  background: transparent;
+  border: 0;
+  box-shadow: 0 0 0 1.5px var(--moss);
+  opacity: 0.9;
+}
+
+.maru-block-collapsed {
+  display: none;
+}
+
+.maru-block.maru-drop-before {
+  box-shadow: inset 0 2px 0 var(--moss);
+}
+
+.maru-block.maru-drop-after {
+  box-shadow: inset 0 -2px 0 var(--moss);
+}
+
+.maru-block.maru-drop-inside {
+  background: var(--moss-soft);
+}
+
+body.maru-dragging,
+body.maru-dragging .maru-block {
+  cursor: grabbing;
 }
 
 .maru-block-content {

@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 43 个单测（core 24 + export 2 + 编辑器 8 + workbench 7 + demo 1 + 壳 1），Rust 14 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复）。
+- 前端 56 个单测（core 24 + export 2 + 编辑器 8 + outline 10 + schema 3 + workbench 7 + demo 1 + 壳 1），Rust 14 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（journal、index.sqlite、backups、vault.json）。
 
@@ -64,11 +64,11 @@
 
 **验收**：引用块后目标节点不再是孤儿；删除引用后恢复；重开 vault 结果一致。
 
-### G · M2 功能补齐
+### G · M2 功能补齐（已完成）
 
 | 项            | 状态   | 验收                                              |
 | ------------- | ------ | ------------------------------------------------- |
-| 拖拽 / 折叠   | 未开始 | 折叠不丢数据；跨层级拖动后 JSON 结构正确          |
+| 拖拽 / 折叠   | 已完成 | 整棵子树移动；折叠只隐藏、不丢数据                |
 | 搜索落块      | 已完成 | 命中后打开文档、滚动到块并短暂高亮                |
 | Markdown 导出 | 已完成 | 嵌套列表 + frontmatter，块引用原样保留            |
 | demo 防漂移   | 已完成 | demo vault 满足边端点存在、id 合法、kind 在枚举内 |
