@@ -19,6 +19,7 @@ const INDEX_FILE: &str = ".maru/index.sqlite";
 const INDEX_SCHEMA: &str = "1";
 const NODES_DIR: &str = "nodes";
 const META_DIR: &str = ".maru";
+const META_FILE: &str = ".maru/vault.json";
 const WRITE_IGNORE_WINDOW: Duration = Duration::from_secs(2);
 
 static TX_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -52,6 +53,7 @@ pub struct VaultManifest {
     pub nodes: Vec<NodeSummary>,
     pub graph: Value,
     pub journal: Vec<Value>,
+    pub last_place: Option<Value>,
 }
 
 /// The only way to mutate a vault. Every variant is applied inside one
@@ -63,6 +65,8 @@ pub enum VaultOp {
     AddEdge { edge: Value },
     RemoveEdge { id: String },
     SetNodeStatus { id: String, status: String },
+    SetThreads { threads: Value },
+    SetLastPlace { place: Value },
 }
 
 #[derive(Debug, Serialize)]
@@ -116,6 +120,10 @@ fn graph_path(root: &Path) -> PathBuf {
 
 fn journal_path(root: &Path) -> PathBuf {
     root.join(JOURNAL_FILE)
+}
+
+fn meta_path(root: &Path) -> PathBuf {
+    root.join(META_FILE)
 }
 
 fn empty_graph() -> Value {
@@ -507,7 +515,7 @@ pub fn create_vault_at(path: &Path) -> Result<PathBuf, String> {
       "name": name,
       "createdAt": chrono::Utc::now().to_rfc3339(),
     });
-    write_json(&root.join(".maru/vault.json"), &meta)?;
+    write_json(&meta_path(&root), &meta)?;
 
     Ok(root)
 }
@@ -623,12 +631,16 @@ pub fn manifest_at(root: &Path) -> Result<VaultManifest, String> {
     let graph = read_json(&graph_path(root))?;
     let nodes = list_nodes_at(root)?;
     let journal = read_journal_tail(root, 100)?;
+    let last_place = read_json(&meta_path(root))
+        .ok()
+        .and_then(|meta| meta.get("lastPlace").cloned());
 
     Ok(VaultManifest {
         root: root.to_string_lossy().to_string(),
         nodes,
         graph,
         journal,
+        last_place,
     })
 }
 
@@ -756,6 +768,14 @@ fn journal_descriptor(op: &VaultOp) -> Value {
         VaultOp::SetNodeStatus { id, status } => {
             json!({ "op": "setNodeStatus", "id": id, "status": status })
         }
+        VaultOp::SetThreads { threads } => json!({
+            "op": "setThreads",
+            "threads": threads.as_array().map(|items| items.len()).unwrap_or(0),
+        }),
+        VaultOp::SetLastPlace { place } => json!({
+            "op": "setLastPlace",
+            "focusId": place.get("focusId").and_then(Value::as_str).unwrap_or_default(),
+        }),
     }
 }
 
@@ -794,6 +814,16 @@ pub fn apply_ops_at(
                 }
                 if !matches!(status.as_str(), "active" | "parked" | "archived") {
                     return Err(format!("Unknown node status: {status}"));
+                }
+            }
+            VaultOp::SetThreads { threads } => {
+                if !threads.is_array() {
+                    return Err("threads must be an array".to_string());
+                }
+            }
+            VaultOp::SetLastPlace { place } => {
+                if !place.is_object() {
+                    return Err("lastPlace must be an object".to_string());
                 }
             }
         }
@@ -855,6 +885,18 @@ pub fn apply_ops_at(
                 node["lastTouchedAt"] = Value::String(at.clone());
 
                 summaries.push(write_node_at(root, &node, writes)?);
+            }
+            VaultOp::SetThreads { threads } => {
+                graph["threads"] = threads.clone();
+                graph_dirty = true;
+            }
+            VaultOp::SetLastPlace { place } => {
+                let path = meta_path(root);
+                let mut meta = read_json(&path).unwrap_or_else(|_| json!({ "version": 1 }));
+                meta["lastPlace"] = place.clone();
+
+                mark_write(writes, &path);
+                write_json(&path, &meta)?;
             }
         }
     }
@@ -1352,15 +1394,92 @@ mod tests {
                 }
             },
             { "op": "setNodeStatus", "id": id.clone(), "status": "parked" },
-            { "op": "removeEdge", "id": "edge-1" }
+            { "op": "removeEdge", "id": "edge-1" },
+            { "op": "setThreads", "threads": [] },
+            { "op": "setLastPlace", "place": { "focusId": id.clone() } }
         ]))
         .unwrap();
 
-        assert_eq!(ops.len(), 4);
+        assert_eq!(ops.len(), 6);
         assert!(matches!(ops[0], VaultOp::WriteNode { .. }));
         assert!(matches!(ops[1], VaultOp::AddEdge { .. }));
         assert!(matches!(ops[2], VaultOp::SetNodeStatus { .. }));
         assert!(matches!(ops[3], VaultOp::RemoveEdge { .. }));
+        assert!(matches!(ops[4], VaultOp::SetThreads { .. }));
+        assert!(matches!(ops[5], VaultOp::SetLastPlace { .. }));
+    }
+
+    #[test]
+    fn apply_ops_persists_last_place() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let id = test_id();
+
+        apply_ops_at(
+            &root,
+            "thread.save",
+            &[VaultOp::SetLastPlace {
+                place: json!({ "focusId": id.clone(), "path": [id.clone()] }),
+            }],
+            &writes,
+        )
+        .unwrap();
+
+        let meta = read_json(&meta_path(&root)).unwrap();
+        assert_eq!(meta["lastPlace"]["focusId"], id);
+
+        let manifest = manifest_at(&root).unwrap();
+        assert_eq!(manifest.last_place.unwrap()["focusId"], id);
+    }
+
+    #[test]
+    fn reopening_a_vault_restores_thread_and_last_place() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let id = test_id();
+
+        let thread = json!([{
+            "id": "thread-1",
+            "seedNodeId": id.clone(),
+            "currentPath": [id.clone()],
+            "history": [{
+                "nodeId": id.clone(),
+                "at": "2026-01-01T00:00:00.000Z",
+                "kind": "focus",
+                "path": [id.clone()]
+            }],
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+        }]);
+
+        apply_ops_at(
+            &root,
+            "thread.save",
+            &[
+                VaultOp::WriteNode {
+                    node: test_node(&id),
+                },
+                VaultOp::SetThreads { threads: thread },
+                VaultOp::SetLastPlace {
+                    place: json!({
+                        "focusId": id.clone(),
+                        "path": [id.clone()],
+                        "at": "2026-01-01T00:00:00.000Z"
+                    }),
+                },
+            ],
+            &writes,
+        )
+        .unwrap();
+
+        let reopened = open_vault_at(&root).unwrap();
+        let manifest = manifest_at(&reopened).unwrap();
+
+        assert_eq!(manifest.graph["threads"][0]["id"], "thread-1");
+        assert_eq!(manifest.graph["threads"][0]["history"][0]["nodeId"], id);
+        assert_eq!(manifest.last_place.unwrap()["focusId"], id);
     }
 
     #[test]

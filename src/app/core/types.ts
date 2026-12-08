@@ -50,6 +50,8 @@ export interface ThreadStep {
   nodeId: string;
   at: string;
   kind: ThreadStepKind;
+  /** Breadcrumb at this step; lets a restarted app rebuild history exactly. */
+  path?: string[];
 }
 
 export interface Thread {
@@ -87,6 +89,16 @@ export interface SavedView {
 export interface GraphNodeMeta {
   position?: { x: number; y: number };
   pinned?: boolean;
+}
+
+/**
+ * Local-only cursor: where the person left off. Stored in `.maru/vault.json`,
+ * never in graph.json, because it should not travel with the shared graph.
+ */
+export interface LastPlace {
+  focusId: string;
+  path: string[];
+  at: string;
 }
 
 /**

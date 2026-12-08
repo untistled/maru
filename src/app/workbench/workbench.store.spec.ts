@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { createEdge } from '../core/graph';
 import { emptyGraph } from '../core/serialization';
-import type { Edge, GraphFile, NodeStatus } from '../core/types';
+import type { Edge, GraphFile, NodeStatus, Thread } from '../core/types';
 import { VaultService, type NodeSummary, type VaultManifest } from '../services/vault.service';
 import { WorkbenchStore } from './workbench.store';
 
@@ -17,8 +17,8 @@ function summary(id: string, status: NodeStatus = 'active'): NodeSummary {
   };
 }
 
-function manifest(nodes: NodeSummary[], edges: Edge[] = []): VaultManifest {
-  const graph: GraphFile = { ...emptyGraph(), edges };
+function manifest(nodes: NodeSummary[], edges: Edge[] = [], threads: Thread[] = []): VaultManifest {
+  const graph: GraphFile = { ...emptyGraph(), edges, threads };
 
   return { root: '/vault', nodes, graph, journal: [] };
 }
@@ -32,6 +32,7 @@ describe('WorkbenchStore', () => {
   let vault: VaultService;
 
   beforeEach(() => {
+    window.history.replaceState(null, '', '/');
     TestBed.configureTestingModule({});
     store = TestBed.inject(WorkbenchStore);
     vault = TestBed.inject(VaultService);
@@ -113,5 +114,32 @@ describe('WorkbenchStore', () => {
     store.setMode('flow');
     expect(store.mode()).toBe('flow');
     expect(store.focusId()).toBe('b');
+  });
+
+  it('restores the last place and thread history on boot', () => {
+    const at = '2026-01-01T00:00:00.000Z';
+    const thread: Thread = {
+      id: 't1',
+      seedNodeId: 'a',
+      currentPath: ['a', 'b'],
+      history: [
+        { nodeId: 'a', at, kind: 'focus', path: ['a'] },
+        { nodeId: 'b', at, kind: 'focus', path: ['a', 'b'] },
+      ],
+      createdAt: at,
+      updatedAt: at,
+    };
+
+    vault.manifest.set({
+      ...manifest([summary('a'), summary('b')], [expands('a', 'b')], [thread]),
+      lastPlace: { focusId: 'b', path: ['a', 'b'], at },
+    });
+
+    store.hydrate();
+
+    expect(store.focusId()).toBe('b');
+    expect(store.path()).toEqual(['a', 'b']);
+    expect(store.history().map((entry) => entry.id)).toEqual(['a', 'b']);
+    expect(store.historyIndex()).toBe(1);
   });
 });

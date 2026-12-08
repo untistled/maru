@@ -219,8 +219,7 @@ export class FlowReal implements OnInit {
       }
 
       if (this.demo) {
-        this.store.applyFocusParam();
-        this.store.ensureFocus();
+        this.store.hydrate();
 
         if (new URLSearchParams(window.location.search).get('search') === '1') {
           this.toggleSearch();
@@ -236,8 +235,7 @@ export class FlowReal implements OnInit {
     }
 
     void this.vault.refresh().then(() => {
-      this.store.applyFocusParam();
-      this.store.ensureFocus();
+      this.store.hydrate();
     });
   }
 

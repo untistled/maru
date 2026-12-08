@@ -1,5 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { nowIso } from '../core/ids';
+import { newUlid, nowIso } from '../core/ids';
+import type { LastPlace, Thread, ThreadStep } from '../core/types';
 import { VaultService, type NodeSummary } from '../services/vault.service';
 
 export type WorkbenchMode = 'flow' | 'atlas';
@@ -68,6 +69,8 @@ export class WorkbenchStore {
       ),
   );
 
+  private persistTimer: number | null = null;
+
   setMode(mode: WorkbenchMode): void {
     if (this.mode() === mode) {
       return;
@@ -87,6 +90,7 @@ export class WorkbenchStore {
     this.docOpen.set(false);
     this.recordHistory(id, path);
     this.syncUrl();
+    this.schedulePersist();
   }
 
   focus(id: string, mode: FocusMode = 'push'): void {
@@ -118,6 +122,7 @@ export class WorkbenchStore {
     this.docOpen.set(false);
     this.recordHistory(id, next);
     this.syncUrl();
+    this.schedulePersist();
   }
 
   back(): void {
@@ -170,11 +175,24 @@ export class WorkbenchStore {
     if (current && nodes.some((node) => node.id === current)) {
       if (!this.path().includes(current)) {
         this.path.set([...this.path(), current]);
+        this.schedulePersist();
       }
       return;
     }
 
     this.focus(nodes[0].id, 'replace');
+  }
+
+  /**
+   * Boot order: explicit `?focus=` wins, then the local last place, then the
+   * most recently touched node.
+   */
+  hydrate(): void {
+    this.applyFocusParam();
+    if (!this.focusId()) {
+      this.restoreSession();
+    }
+    this.ensureFocus();
   }
 
   afterVaultChange(): void {
@@ -186,12 +204,44 @@ export class WorkbenchStore {
     this.ensureFocus();
   }
 
+  private restoreSession(): void {
+    const manifest = this.vault.manifest();
+    const thread = manifest?.graph.threads?.[0];
+
+    if (thread?.history?.length) {
+      const entries: HistoryEntry[] = thread.history.map((step) => ({
+        id: step.nodeId,
+        path: step.path?.length ? [...step.path] : [step.nodeId],
+        at: step.at,
+      }));
+
+      this.history.set(entries);
+      this.historyIndex.set(entries.length - 1);
+    }
+
+    const place = manifest?.lastPlace;
+    if (place?.focusId && this.summaryOf(place.focusId)) {
+      this.focusId.set(place.focusId);
+      this.path.set(place.path?.length ? [...place.path] : [place.focusId]);
+      return;
+    }
+
+    if (thread?.currentPath?.length) {
+      const path = thread.currentPath.filter((id) => this.summaryOf(id));
+      if (path.length) {
+        this.focusId.set(path[path.length - 1]);
+        this.path.set(path);
+      }
+    }
+  }
+
   private applyHistory(entry: HistoryEntry, index: number): void {
     this.focusId.set(entry.id);
     this.path.set([...entry.path]);
     this.docOpen.set(false);
     this.historyIndex.set(index);
     this.syncUrl();
+    this.schedulePersist();
   }
 
   private recordHistory(id: string, path: string[]): void {
@@ -212,6 +262,65 @@ export class WorkbenchStore {
     const next = [...trimmed, { id, path: [...path], at: nowIso() }].slice(-80);
     this.history.set(next);
     this.historyIndex.set(next.length - 1);
+  }
+
+  private schedulePersist(): void {
+    if (!this.vault.isTauri) {
+      return;
+    }
+
+    if (this.persistTimer !== null) {
+      window.clearTimeout(this.persistTimer);
+    }
+
+    this.persistTimer = window.setTimeout(() => {
+      this.persistTimer = null;
+      void this.persistNow();
+    }, 250);
+  }
+
+  /**
+   * Persists the current thread and cursor in one transaction. `lastPlace`
+   * goes to `.maru/vault.json` (local only); the thread goes to graph.json so
+   * the path survives a restart with its step-by-step history.
+   */
+  private async persistNow(): Promise<void> {
+    const focus = this.focusId();
+    if (!focus) {
+      return;
+    }
+
+    const at = nowIso();
+    const path = [...this.path()];
+    const history: ThreadStep[] = this.history().map((entry) => ({
+      nodeId: entry.id,
+      path: [...entry.path],
+      at: entry.at,
+      kind: 'focus',
+    }));
+
+    const graph = this.vault.graph();
+    const existing = graph?.threads?.[0];
+    const thread: Thread = {
+      ...(existing?.title ? { title: existing.title } : {}),
+      id: existing?.id ?? newUlid(),
+      seedNodeId: path[0] ?? focus,
+      currentPath: path,
+      history,
+      ...(existing?.takeaway ? { takeaway: existing.takeaway } : {}),
+      createdAt: existing?.createdAt ?? at,
+      updatedAt: at,
+    };
+
+    const place: LastPlace = { focusId: focus, path, at };
+
+    await this.vault.apply(
+      [
+        { op: 'setThreads', threads: [thread, ...(graph?.threads?.slice(1) ?? [])] },
+        { op: 'setLastPlace', place },
+      ],
+      'thread.save',
+    );
   }
 
   private ancestorPath(id: string): string[] {

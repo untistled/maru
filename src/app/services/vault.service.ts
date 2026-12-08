@@ -5,7 +5,16 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { createNode } from '../core/block-tree';
 import { fromNodeFile, toNodeFile } from '../core/serialization';
 import type { JournalEntry } from '../core/journal';
-import type { Edge, GraphFile, MaruNode, NodeFile, NodeKind, NodeStatus } from '../core/types';
+import type {
+  Edge,
+  GraphFile,
+  LastPlace,
+  MaruNode,
+  NodeFile,
+  NodeKind,
+  NodeStatus,
+  Thread,
+} from '../core/types';
 
 export interface NodeSummary {
   id: string;
@@ -25,7 +34,9 @@ export type VaultOp =
   | { op: 'writeNode'; node: NodeFile }
   | { op: 'addEdge'; edge: Edge }
   | { op: 'removeEdge'; id: string }
-  | { op: 'setNodeStatus'; id: string; status: NodeStatus };
+  | { op: 'setNodeStatus'; id: string; status: NodeStatus }
+  | { op: 'setThreads'; threads: Thread[] }
+  | { op: 'setLastPlace'; place: LastPlace };
 
 export interface ApplyResult {
   txId: string;
@@ -38,6 +49,7 @@ export interface VaultManifest {
   nodes: NodeSummary[];
   graph: GraphFile;
   journal: JournalEntry[];
+  lastPlace?: LastPlace | null;
 }
 
 export interface VaultChangedEvent {

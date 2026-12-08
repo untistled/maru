@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 39 个单测（core 24 + 编辑器 8 + workbench 6 + 壳 1），Rust 11 个（含 FTS5 中文、单一写入口、临时文件过滤）。
+- 前端 40 个单测（core 24 + 编辑器 8 + workbench 7 + 壳 1），Rust 13 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（journal、index.sqlite、backups、vault.json）。
 
@@ -49,7 +49,7 @@
 
 **验收**：连切 20 次无重载、线索与 peek 不丢、冷启动深链可用。
 
-### D · 线索持久化
+### D · 线索持久化（已完成）
 
 - `ThreadStep` 增加可选 `path`；焦点变化防抖写入 `graph.threads`。
 - `.maru/vault.json` 记录 `lastPlace`，启动时恢复焦点与路径。
