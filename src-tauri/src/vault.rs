@@ -802,6 +802,213 @@ fn backups_dir(root: &Path) -> PathBuf {
     root.join(META_DIR).join("backups")
 }
 
+fn is_snapshot_day(name: &str) -> bool {
+    let bytes = name.as_bytes();
+
+    bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| matches!(index, 4 | 7) || byte.is_ascii_digit())
+}
+
+pub fn list_snapshots_at(root: &Path) -> Result<Vec<Value>, String> {
+    let Ok(entries) = fs::read_dir(backups_dir(root)) else {
+        return Ok(Vec::new());
+    };
+
+    let mut snapshots = Vec::new();
+
+    for entry in entries {
+        let entry = entry.map_err(|error| error.to_string())?;
+
+        if !entry.path().is_dir() {
+            continue;
+        }
+
+        let name = entry.file_name().to_string_lossy().to_string();
+
+        if !is_snapshot_day(&name) || !entry.path().join(GRAPH_FILE).exists() {
+            continue;
+        }
+
+        let nodes = fs::read_dir(entry.path().join(NODES_DIR))
+            .map(|items| {
+                items
+                    .filter_map(|item| item.ok())
+                    .filter(|item| {
+                        item.path().extension().and_then(|ext| ext.to_str()) == Some("json")
+                    })
+                    .count()
+            })
+            .unwrap_or(0);
+
+        snapshots.push(json!({ "date": name, "nodes": nodes }));
+    }
+
+    snapshots.sort_by(|a, b| {
+        b["date"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(a["date"].as_str().unwrap_or(""))
+    });
+    Ok(snapshots)
+}
+
+pub fn restore_snapshot_at(root: &Path, date: &str) -> Result<(), String> {
+    if !is_snapshot_day(date) {
+        return Err("Invalid snapshot date".to_string());
+    }
+
+    let source = backups_dir(root).join(date);
+
+    if !source.join(GRAPH_FILE).exists() {
+        return Err(format!("Snapshot not found: {date}"));
+    }
+
+    // Keep the state we are about to overwrite, with a non-day name so it is
+    // not offered as a normal snapshot.
+    let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
+    let safety = backups_dir(root).join(format!("restore-{stamp}"));
+    fs::create_dir_all(safety.join(NODES_DIR)).map_err(|error| error.to_string())?;
+
+    if graph_path(root).exists() {
+        let _ = fs::copy(graph_path(root), safety.join(GRAPH_FILE));
+    }
+
+    let current_nodes = root.join(NODES_DIR);
+
+    if current_nodes.exists() {
+        for entry in fs::read_dir(&current_nodes).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+
+            if entry.path().extension().and_then(|ext| ext.to_str()) == Some("json")
+                && let Some(name) = entry.path().file_name()
+            {
+                let _ = fs::copy(entry.path(), safety.join(NODES_DIR).join(name));
+                fs::remove_file(entry.path()).map_err(|error| error.to_string())?;
+            }
+        }
+    }
+
+    fs::copy(source.join(GRAPH_FILE), graph_path(root)).map_err(|error| error.to_string())?;
+
+    let source_nodes = source.join(NODES_DIR);
+
+    if source_nodes.exists() {
+        for entry in fs::read_dir(source_nodes).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+
+            if entry.path().extension().and_then(|ext| ext.to_str()) == Some("json")
+                && let Some(name) = entry.path().file_name()
+            {
+                fs::copy(entry.path(), current_nodes.join(name))
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+    }
+
+    if let Err(error) = rebuild_index_at(root) {
+        log::warn!("Could not rebuild search index after restore: {error}");
+    }
+
+    append_journal_at(
+        root,
+        &json!({
+            "id": next_tx_id(),
+            "type": "maintenance.restore",
+            "at": chrono::Utc::now().to_rfc3339(),
+            "payload": { "date": date, "safety": format!("restore-{stamp}") },
+        }),
+    )?;
+
+    Ok(())
+}
+
+pub fn purge_deleted_at(root: &Path, older_than_days: u32) -> Result<usize, String> {
+    let cutoff = chrono::Utc::now() - chrono::Duration::days(older_than_days as i64);
+    let nodes_dir = root.join(NODES_DIR);
+
+    if !nodes_dir.exists() {
+        return Ok(0);
+    }
+
+    let mut removed_ids: Vec<String> = Vec::new();
+
+    for entry in fs::read_dir(&nodes_dir).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let path = entry.path();
+
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            continue;
+        }
+
+        let Ok(value) = read_json(&path) else {
+            continue;
+        };
+        let Some(deleted_at) = value.get("deletedAt").and_then(Value::as_str) else {
+            continue;
+        };
+        let Ok(time) = chrono::DateTime::parse_from_rfc3339(deleted_at) else {
+            continue;
+        };
+
+        if time < cutoff {
+            let id = value
+                .get("id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
+
+            fs::remove_file(&path).map_err(|error| error.to_string())?;
+
+            if !id.is_empty() {
+                removed_ids.push(id);
+            }
+        }
+    }
+
+    if removed_ids.is_empty() {
+        return Ok(0);
+    }
+
+    let mut graph = read_json(&graph_path(root))?;
+
+    if let Some(nodes) = graph.get_mut("nodes").and_then(Value::as_object_mut) {
+        for id in &removed_ids {
+            nodes.remove(id);
+        }
+    }
+
+    if let Some(edges) = graph.get_mut("edges").and_then(Value::as_array_mut) {
+        edges.retain(|edge| {
+            !removed_ids.iter().any(|id| {
+                edge.get("from").and_then(Value::as_str) == Some(id.as_str())
+                    || edge.get("to").and_then(Value::as_str) == Some(id.as_str())
+            })
+        });
+    }
+
+    write_json(&graph_path(root), &graph)?;
+    if let Err(error) = rebuild_index_at(root) {
+        log::warn!("Could not rebuild search index after purge: {error}");
+    }
+
+    append_journal_at(
+        root,
+        &json!({
+            "id": next_tx_id(),
+            "type": "maintenance.purge",
+            "at": chrono::Utc::now().to_rfc3339(),
+            "payload": { "nodes": removed_ids.len(), "olderThanDays": older_than_days },
+        }),
+    )?;
+
+    Ok(removed_ids.len())
+}
+
 /// One snapshot per UTC day: graph.json plus every node file. The journal is
 /// not copied because it is an append-only log, not the truth.
 pub fn ensure_daily_snapshot(root: &Path) -> Result<bool, String> {
@@ -1858,6 +2065,33 @@ pub fn reindex_vault(state: State<'_, VaultState>) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn list_snapshots(state: State<'_, VaultState>) -> Result<Vec<Value>, String> {
+    let root = active_root(&state)?;
+    list_snapshots_at(&root)
+}
+
+#[tauri::command]
+pub fn snapshot_now(state: State<'_, VaultState>) -> Result<bool, String> {
+    let root = active_root(&state)?;
+    ensure_daily_snapshot(&root)
+}
+
+#[tauri::command]
+pub fn restore_snapshot(date: String, state: State<'_, VaultState>) -> Result<(), String> {
+    let root = active_root(&state)?;
+    restore_snapshot_at(&root, &date)
+}
+
+#[tauri::command]
+pub fn purge_deleted(
+    older_than_days: Option<u32>,
+    state: State<'_, VaultState>,
+) -> Result<usize, String> {
+    let root = active_root(&state)?;
+    purge_deleted_at(&root, older_than_days.unwrap_or(7))
+}
+
+#[tauri::command]
 pub fn vault_root(state: State<'_, VaultState>) -> Result<Option<String>, String> {
     let guard = state
         .root
@@ -2859,5 +3093,101 @@ mod tests {
         assert!(recover_wal_at(&root).unwrap().is_none());
         assert!(!root.join("nodes").join(format!("{id}.json")).exists());
         assert!(fs::read_to_string(wal_path(&root)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn lists_and_restores_snapshots() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let first = test_id();
+        let second = format!("01J{}", "1".repeat(23));
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::WriteNode {
+                node: test_node(&first),
+            }],
+            &writes,
+        )
+        .unwrap();
+
+        assert!(ensure_daily_snapshot(&root).unwrap());
+
+        let snapshots = list_snapshots_at(&root).unwrap();
+        assert_eq!(snapshots.len(), 1);
+        assert_eq!(snapshots[0]["nodes"], 1);
+        let date = snapshots[0]["date"].as_str().unwrap().to_string();
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::WriteNode {
+                node: test_node(&second),
+            }],
+            &writes,
+        )
+        .unwrap();
+        assert_eq!(manifest_at(&root).unwrap().nodes.len(), 2);
+
+        restore_snapshot_at(&root, &date).unwrap();
+
+        let manifest = manifest_at(&root).unwrap();
+        assert_eq!(manifest.nodes.len(), 1);
+        assert_eq!(manifest.nodes[0].id, first);
+        assert!(!node_path(&root, &second).unwrap().exists());
+
+        let safety = fs::read_dir(backups_dir(&root))
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("restore-"))
+            .count();
+        assert_eq!(safety, 1);
+    }
+
+    #[test]
+    fn purges_only_old_tombstones() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let deleted = test_id();
+        let kept = format!("01J{}", "1".repeat(23));
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[
+                VaultOp::WriteNode {
+                    node: test_node(&deleted),
+                },
+                VaultOp::WriteNode {
+                    node: test_node(&kept),
+                },
+            ],
+            &writes,
+        )
+        .unwrap();
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::DeleteNode {
+                id: deleted.clone(),
+            }],
+            &writes,
+        )
+        .unwrap();
+
+        assert_eq!(purge_deleted_at(&root, 7).unwrap(), 0);
+        assert!(node_path(&root, &deleted).unwrap().exists());
+
+        assert_eq!(purge_deleted_at(&root, 0).unwrap(), 1);
+        assert!(!node_path(&root, &deleted).unwrap().exists());
+        assert!(node_path(&root, &kept).unwrap().exists());
+
+        let manifest = manifest_at(&root).unwrap();
+        assert_eq!(manifest.nodes.len(), 1);
+        assert_eq!(manifest.nodes[0].id, kept);
     }
 }

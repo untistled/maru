@@ -96,6 +96,11 @@ export interface BlockHit {
   snippet: string;
 }
 
+export interface SnapshotInfo {
+  date: string;
+  nodes: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class VaultService {
   private readonly destroyRef = inject(DestroyRef);
@@ -278,6 +283,50 @@ export class VaultService {
     }
 
     return this.run(() => invoke<string>('read_text_file', { path }));
+  }
+
+  async listSnapshots(): Promise<SnapshotInfo[]> {
+    if (!this.isTauri) {
+      return [];
+    }
+
+    return (await this.run(() => invoke<SnapshotInfo[]>('list_snapshots'))) ?? [];
+  }
+
+  async snapshotNow(): Promise<boolean> {
+    if (!this.isTauri) {
+      return false;
+    }
+
+    return (await this.run(() => invoke<boolean>('snapshot_now'))) ?? false;
+  }
+
+  async restoreSnapshot(date: string): Promise<boolean> {
+    if (!this.isTauri) {
+      return false;
+    }
+
+    const ok = await this.runVoid(() => invoke<void>('restore_snapshot', { date }));
+
+    if (ok) {
+      await this.refresh();
+    }
+
+    return ok;
+  }
+
+  async purgeDeleted(olderThanDays = 7): Promise<number | null> {
+    if (!this.isTauri) {
+      return null;
+    }
+
+    const count = await this.run(() => invoke<number>('purge_deleted', { olderThanDays }));
+
+    if (count !== null) {
+      await this.refresh();
+    }
+
+    return count;
   }
 
   async readGraph(): Promise<GraphFile | null> {

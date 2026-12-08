@@ -1,0 +1,81 @@
+@if (settings.open()) {
+  <div class="settings-scrim" (click)="settings.close()"></div>
+
+  <section class="settings-panel" role="dialog" aria-label="Vault 设置">
+    <header>
+      <div>
+        <div class="settings-kicker">VAULT</div>
+        <h2>设置与备份</h2>
+      </div>
+      <button type="button" class="settings-close" (click)="settings.close()" aria-label="关闭">
+        ×
+      </button>
+    </header>
+
+    <div class="settings-meta">
+      <span>{{ vault.root() ?? '未打开 Vault' }}</span>
+      <span>{{ vault.nodes().length }} 个节点</span>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-head">
+        <h3>备份</h3>
+        <button type="button" class="settings-link" (click)="snapshotNow()">立即备份</button>
+      </div>
+
+      @if (!snapshots().length) {
+        <p class="settings-empty">还没有快照。每天首次打开 vault 会自动生成一份。</p>
+      } @else {
+        <ul class="settings-list">
+          @for (snapshot of snapshots(); track snapshot.date) {
+            <li>
+              <span class="settings-date">{{ snapshot.date }}</span>
+              <span class="settings-count">{{ snapshot.nodes }} 个节点</span>
+              @if (confirmRestore() === snapshot.date) {
+                <button type="button" class="settings-danger" (click)="restore(snapshot.date)">
+                  确认恢复
+                </button>
+                <button type="button" class="settings-link" (click)="confirmRestore.set(null)">
+                  取消
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="settings-link"
+                  (click)="confirmRestore.set(snapshot.date)"
+                >
+                  恢复
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </div>
+
+    <div class="settings-section">
+      <h3>维护</h3>
+      <div class="settings-row">
+        <div>
+          <div>清理已删除节点</div>
+          <p>删除 7 天前被 tombstone 的节点文件与相关边；撤销历史会随之失效。</p>
+        </div>
+        @if (confirmPurge()) {
+          <button type="button" class="settings-danger" (click)="purge()">确认清理</button>
+          <button type="button" class="settings-link" (click)="confirmPurge.set(false)">
+            取消
+          </button>
+        } @else {
+          <button type="button" class="settings-link" (click)="confirmPurge.set(true)">清理</button>
+        }
+      </div>
+    </div>
+
+    @if (status()) {
+      <p class="settings-status">{{ status() }}</p>
+    }
+    @if (vault.error(); as error) {
+      <p class="settings-error">{{ error }}</p>
+    }
+  </section>
+}

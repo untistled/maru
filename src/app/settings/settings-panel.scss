@@ -1,0 +1,191 @@
+.settings-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(43, 42, 38, 0.18);
+  backdrop-filter: blur(2px);
+}
+
+.settings-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 91;
+  width: min(560px, calc(100vw - 48px));
+  max-height: 82vh;
+  overflow: auto;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  transform: translate(-50%, -50%);
+}
+
+.settings-panel header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-kicker {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.settings-panel h2 {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 400;
+}
+
+.settings-close {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.settings-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10px;
+}
+
+.settings-meta span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-section {
+  margin-top: 16px;
+}
+
+.settings-section h3 {
+  margin: 0 0 8px;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.settings-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  font-family: var(--sans);
+  font-size: 11px;
+}
+
+.settings-date {
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.settings-count {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.settings-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--indigo);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.settings-danger {
+  padding: 3px 8px;
+  border: 1px solid var(--clay);
+  border-radius: 5px;
+  background: var(--clay-soft);
+  color: var(--clay);
+  font-family: var(--sans);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+}
+
+.settings-row > div {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--sans);
+  font-size: 11px;
+}
+
+.settings-row p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+
+.settings-empty {
+  margin: 6px 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10.5px;
+}
+
+.settings-status {
+  margin: 14px 0 0;
+  color: var(--moss);
+  font-family: var(--sans);
+  font-size: 10.5px;
+}
+
+.settings-error {
+  margin: 8px 0 0;
+  color: var(--clay);
+  font-family: var(--sans);
+  font-size: 10.5px;
+}

@@ -243,6 +243,8 @@
     </div>
   }
 
+  <app-settings-panel />
+
   @if (spike() === '') {
     @defer (on immediate) {
       <app-flow-real [class.view-hidden]="store.mode() !== 'flow'" />

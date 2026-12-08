@@ -14,12 +14,13 @@ import { FlowReal } from './flow-real/flow-real';
 import { initMaruMockup } from './maru-mockup';
 import { VaultSpike } from './vault-spike/vault-spike';
 import { VaultService } from './services/vault.service';
+import { SettingsPanel } from './settings/settings-panel';
 import { CaptureService } from './workbench/capture.service';
 import { WorkbenchStore } from './workbench/workbench.store';
 
 @Component({
   selector: 'app-root',
-  imports: [AtlasReal, CanvasSpike, EditorSpike, FlowReal, VaultSpike],
+  imports: [AtlasReal, CanvasSpike, EditorSpike, FlowReal, VaultSpike, SettingsPanel],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })

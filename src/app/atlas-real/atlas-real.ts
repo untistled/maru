@@ -15,6 +15,7 @@ import type { Camera, NodeKind, SavedView } from '../core/types';
 import { createView, upsertView } from '../core/graph';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary } from '../services/vault.service';
+import { SettingsService } from '../settings/settings.service';
 import { WorkbenchStore } from '../workbench/workbench.store';
 import { resolveLenses, toViewFilter, type AtlasLens } from './atlas-views';
 import {
@@ -85,6 +86,7 @@ const KIND_LABELS: Record<NodeKind, string> = {
 export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   readonly vault = inject(VaultService);
   readonly store = inject(WorkbenchStore);
+  readonly settings = inject(SettingsService);
 
   @ViewChild('atlasStage')
   private stage?: ElementRef<HTMLElement>;

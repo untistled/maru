@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 83 个单测（core 27 + import 6 + export 2 + 编辑器 8 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + demo 1 + 壳 1），Rust 26 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放）。
+- 前端 83 个单测（core 27 + import 6 + export 2 + 编辑器 8 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + demo 1 + 壳 1），Rust 28 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（journal、index.sqlite、backups、vault.json）。
 
@@ -85,8 +85,8 @@
 ## M4
 
 1. **Yjs 同步层**：每个 Node 一个 Y.Doc、离线队列、冲突收敛；需要先决定传输方式（文件同步 / 局域网 / 自建中继）。
-2. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
-3. tombstone 清理与应用内快照恢复。
+2. 设置与备份（已完成）：快照列表 / 恢复、立即备份、tombstone 清理。
+3. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
 
 ## 不变量
 

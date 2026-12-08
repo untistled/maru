@@ -17,6 +17,7 @@ import type { EdgeType } from '../core/types';
 import { DocumentEditor } from '../editor/document-editor';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary, type SearchHit } from '../services/vault.service';
+import { SettingsService } from '../settings/settings.service';
 import { HistoryService } from '../workbench/history.service';
 import { WorkbenchStore, type FocusMode, type HistoryEntry } from '../workbench/workbench.store';
 
@@ -36,6 +37,7 @@ export class FlowReal implements OnInit {
   readonly vault = inject(VaultService);
   readonly store = inject(WorkbenchStore);
   readonly commands = inject(HistoryService);
+  readonly settings = inject(SettingsService);
 
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';
