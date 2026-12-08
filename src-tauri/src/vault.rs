@@ -574,6 +574,14 @@ pub struct SearchHit {
     pub title_match: bool,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Backlink {
+    pub node_id: String,
+    pub title: String,
+    pub block_id: String,
+}
+
 fn truncate_chars(value: &str, limit: usize) -> String {
     let mut out: String = value.chars().take(limit).collect();
 
@@ -680,6 +688,42 @@ pub fn search_index_at(root: &Path, query: &str, limit: usize) -> Result<Vec<Sea
 
     hits.truncate(limit);
     Ok(hits)
+}
+
+pub fn backlinks_at(root: &Path, node_id: &str) -> Result<Vec<Backlink>, String> {
+    if !valid_id(node_id) {
+        return Err(format!("Invalid node id: {node_id}"));
+    }
+
+    let conn = open_index(root)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT r.from_node, MIN(r.block_id), COALESCE(n.title, '')
+             FROM refs r
+             LEFT JOIN node_fts n ON n.node_id = r.from_node
+             WHERE r.to_node = ?1 AND r.from_node <> ?1
+             GROUP BY r.from_node
+             ORDER BY r.from_node",
+        )
+        .map_err(|error| error.to_string())?;
+
+    let rows = stmt
+        .query_map([node_id], |row| {
+            Ok(Backlink {
+                node_id: row.get(0)?,
+                block_id: row.get(1)?,
+                title: row.get(2)?,
+            })
+        })
+        .map_err(|error| error.to_string())?;
+
+    let mut links = Vec::new();
+
+    for row in rows {
+        links.push(row.map_err(|error| error.to_string())?);
+    }
+
+    Ok(links)
 }
 
 pub fn create_vault_at(path: &Path) -> Result<PathBuf, String> {
@@ -1336,6 +1380,12 @@ pub fn read_journal(
 }
 
 #[tauri::command]
+pub fn backlinks(node_id: String, state: State<'_, VaultState>) -> Result<Vec<Backlink>, String> {
+    let root = active_root(&state)?;
+    backlinks_at(&root, &node_id)
+}
+
+#[tauri::command]
 pub fn search_vault(
     query: String,
     limit: Option<usize>,
@@ -1956,5 +2006,52 @@ mod tests {
                 .iter()
                 .any(|edge| edge["type"] == "references" && edge["to"] == promoted_id)
         );
+    }
+
+    #[test]
+    fn lists_backlinks_for_a_node() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+
+        let target_id = format!("01J{}", "B".repeat(23));
+        let source_id = format!("01J{}", "C".repeat(23));
+        let source_block = format!("01J{}", "D".repeat(23));
+
+        let mut link = test_block(
+            &source_block,
+            Some(&source_id),
+            "a0",
+            &format!("(({target_id}))"),
+        );
+        link["inline"] = json!([{
+            "type": "blockRef",
+            "attrs": { "id": target_id.clone() }
+        }]);
+
+        let source = test_node_with(
+            &source_id,
+            vec![test_block(&source_id, None, "a0", "Source"), link],
+        );
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[
+                VaultOp::WriteNode {
+                    node: test_node(&target_id),
+                },
+                VaultOp::WriteNode { node: source },
+            ],
+            &writes,
+        )
+        .unwrap();
+
+        let links = backlinks_at(&root, &target_id).unwrap();
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].node_id, source_id);
+        assert_eq!(links[0].title, "Source");
+
+        assert!(backlinks_at(&root, &source_id).unwrap().is_empty());
     }
 }

@@ -456,6 +456,12 @@ export class FlowReal implements OnInit {
     }
   }
 
+  openBacklink(id: string): void {
+    this.revealBlockId.set(null);
+    this.focus(id);
+    this.openDoc();
+  }
+
   chooseFirstSearch(): void {
     const first = this.searchResults()[0];
     if (first) {

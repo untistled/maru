@@ -2,9 +2,11 @@ import {
   AfterViewInit,
   Component,
   ElementRef,
+  EventEmitter,
   Input,
   OnChanges,
   OnDestroy,
+  Output,
   SimpleChanges,
   ViewChild,
   signal,
@@ -16,7 +18,7 @@ import { nowIso } from '../core/ids';
 import { promoteBlock } from '../core/promote';
 import { toNodeFile } from '../core/serialization';
 import type { MaruNode } from '../core/types';
-import { VaultService } from '../services/vault.service';
+import { VaultService, type Backlink } from '../services/vault.service';
 import { createMaruEditorExtensions } from './block-schema';
 import { docToNode, nodeToDoc, type TiptapDoc } from './node-doc';
 
@@ -30,17 +32,21 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   @Input() nodeId: string | null = null;
   @Input() revealBlockId: string | null = null;
 
+  @Output() readonly openNode = new EventEmitter<string>();
+
   @ViewChild('editorHost', { static: true })
   private editorHost!: ElementRef<HTMLDivElement>;
 
   readonly status = signal('未选择节点');
   readonly titleDraft = signal('');
+  readonly backlinks = signal<Backlink[]>([]);
 
   private editor?: Editor;
   private currentNode: MaruNode | null = null;
   private suppressUpdate = false;
   private saveTimer: number | null = null;
   private promoting = false;
+  private backlinkSeq = 0;
 
   constructor(private readonly vault: VaultService) {}
 
@@ -234,11 +240,27 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
       this.revealBlock(this.revealBlockId);
     });
     this.status.set('已载入');
+    void this.loadBacklinks(id);
+  }
+
+  private async loadBacklinks(id: string): Promise<void> {
+    const seq = ++this.backlinkSeq;
+    const links = await this.vault.backlinks(id);
+
+    if (seq === this.backlinkSeq && this.nodeId === id) {
+      this.backlinks.set(links);
+    }
+  }
+
+  openBacklink(link: Backlink): void {
+    this.openNode.emit(link.nodeId);
   }
 
   private clearNode(): void {
     this.currentNode = null;
     this.titleDraft.set('');
+    this.backlinkSeq += 1;
+    this.backlinks.set([]);
     this.status.set('未选择节点');
     this.suppressUpdate = true;
     this.editor?.commands.setContent({

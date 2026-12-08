@@ -53,6 +53,17 @@
 
   <div #editorHost class="doc-editor-host" [class.hidden]="!nodeId"></div>
 
+  @if (backlinks().length) {
+    <div class="doc-editor-backlinks">
+      <span class="doc-editor-backlinks-label">被引用</span>
+      @for (link of backlinks(); track link.nodeId) {
+        <button type="button" class="doc-editor-backlink" (click)="openBacklink(link)">
+          {{ link.title || '未命名' }}
+        </button>
+      }
+    </div>
+  }
+
   @if (!nodeId) {
     <div class="doc-editor-empty">从左侧选择一个节点，或新建一个想法。</div>
   }

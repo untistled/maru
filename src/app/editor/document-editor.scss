@@ -106,6 +106,40 @@
   line-height: 1.75;
 }
 
+.doc-editor-backlinks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--hairline);
+  overflow-x: auto;
+}
+
+.doc-editor-backlinks-label {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.doc-editor-backlink {
+  flex: 0 0 auto;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--moss-soft);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.doc-editor-backlink:hover {
+  color: var(--ink);
+}
+
 .doc-editor-host.hidden {
   display: none;
 }

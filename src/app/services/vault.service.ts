@@ -66,6 +66,12 @@ export interface SearchHit {
   titleMatch: boolean;
 }
 
+export interface Backlink {
+  nodeId: string;
+  title: string;
+  blockId: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class VaultService {
   private readonly destroyRef = inject(DestroyRef);
@@ -266,6 +272,15 @@ export class VaultService {
     }
 
     await this.runVoid(() => invoke<void>('reindex_vault'));
+  }
+
+  async backlinks(nodeId: string): Promise<Backlink[]> {
+    if (!this.isTauri) {
+      return [];
+    }
+
+    const links = await this.run(() => invoke<Backlink[]>('backlinks', { nodeId }));
+    return links ?? [];
   }
 
   private patch(result: ApplyResult): void {
