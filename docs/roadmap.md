@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 75 个单测（core 27 + export 2 + 编辑器 8 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + workbench 7 + demo 1 + 壳 1），Rust 22 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone）。
+- 前端 75 个单测（core 27 + export 2 + 编辑器 8 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + workbench 7 + demo 1 + 壳 1），Rust 26 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（journal、index.sqlite、backups、vault.json）。
 
@@ -77,7 +77,7 @@
 
 1. **提升为节点**（已完成）：一次 `apply_ops` 完成"写新 node + 源节点移除子树并留链接 + expands 边"，块 ID 不变。
 2. 反向链接面板与引用 picker（已完成）。
-3. journal 快照与崩溃恢复：每日快照已完成，未提交事务的重放待办；外部编辑冲突检测已完成。
+3. journal 快照与崩溃恢复（已完成）：每日快照、WAL 事务重放、外部编辑冲突检测。
 4. 命令层 undo 取代 snapshot undo（已完成，新建/停泊/提升/恢复可撤销）。
 5. Atlas 相机、位置记忆、自由布局、小地图、具名保存视图（均已完成）。
 6. 线索蒸馏、问题视图、全局快速捕捉、Yjs 同步层、导入。

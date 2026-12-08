@@ -8,6 +8,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             vault::create_vault,
             vault::open_vault,
+            vault::clear_recovery,
             vault::close_vault,
             vault::get_vault,
             vault::list_nodes,

@@ -58,6 +58,16 @@ export interface VaultManifest {
   graph: GraphFile;
   journal: JournalEntry[];
   lastPlace?: LastPlace | null;
+  recovery?: RecoveryReport | null;
+}
+
+export interface RecoveryReport {
+  txId?: string;
+  label?: string;
+  ops: number;
+  nodes?: number;
+  removed?: number;
+  error?: string;
 }
 
 export interface VaultChangedEvent {
@@ -295,6 +305,19 @@ export class VaultService {
 
     const links = await this.run(() => invoke<Backlink[]>('backlinks', { nodeId }));
     return links ?? [];
+  }
+
+  async dismissRecovery(): Promise<void> {
+    const current = this.manifest();
+    if (!current) {
+      return;
+    }
+
+    const ok = await this.runVoid(() => invoke<void>('clear_recovery'));
+
+    if (ok) {
+      this.manifest.set({ ...current, recovery: null });
+    }
   }
 
   async searchBlocks(query: string, limit = 12): Promise<BlockHit[]> {

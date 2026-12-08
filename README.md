@@ -86,7 +86,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Node / graph 序列化与校验。
 - [x] 25 个 core 单测。
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
-- [x] 22 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、节点 tombstone）。
+- [x] 26 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
 - [x] core 27 + export 2 + editor 8 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + workbench 7 + demo 1 + shell 1 = 75 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
@@ -117,7 +117,8 @@ bunx tauri build --bundles appimage,deb
 - [x] 搜索结果直接跳到块：展开文档、滚动到块并短暂高亮。
 - [x] Markdown 导出：嵌套列表 + frontmatter，块引用原样保留。
 - [x] 外部编辑冲突提示：重新载入 / 保留本地。
-- [ ] App settings / journal 事务重放 / 单篇历史 / 应用内快照恢复。
+- [x] WAL 事务重放：每次写入先落 `.maru/journal/wal.jsonl`（含全文），打开 vault 时重放未提交事务并提示。
+- [ ] App settings / 单篇历史 / 应用内快照恢复。
 - [x] 命令层撤销：新建 / 停泊 / 提升 / 恢复可 `Ctrl+Z` / `Ctrl+Shift+Z`（编辑器内仍用 TipTap 撤销）。
 - [x] 节点 tombstone：删除保留文件，manifest / 搜索 / 视图统一过滤。
 
@@ -130,7 +131,7 @@ bunx tauri dev
 ```
 
 - 打开/创建 vault、新建想法、改标题、重新读取、复制 JSON。
-- 目录结构：`nodes/*.json` + `graph.json` + `.maru/journal/ops.jsonl`。
+- 目录结构：`nodes/*.json` + `graph.json` + `.maru/journal/ops.jsonl`（事务全文另存 `wal.jsonl`，提交后清空）。
 - watcher 事件会显示在 sidebar 底部，并触发 manifest 刷新。
 - 浏览器里会提示“需要 Tauri”，按钮禁用；真实读写只在 Tauri 窗口里工作。
 
@@ -213,7 +214,7 @@ bunx tauri dev
 - `Ctrl+K` 结果现在显示标题、块内容 snippet，并标注来自“块”。
 - 结果按节点去重，标题命中优先；当前点击仍跳到节点，块级定位后置。
 - 索引只跟随 Maru 自己的写入；外部手改文件后，重新打开 vault 才会重建。外部编辑冲突提示后续一起处理。
-- 22 个 Rust 测试，包含中文标题、块内容、两字查询回退和空结果。
+- 26 个 Rust 测试，包含中文标题、块内容、两字查询回退和空结果。
 
 ![Flow FTS search](design/screenshots/flow-search.png)
 

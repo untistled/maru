@@ -33,6 +33,8 @@ pub struct VaultState {
     writes: Arc<Mutex<HashMap<PathBuf, Instant>>>,
     /// Serializes every write transaction in this vault.
     write_lock: Mutex<()>,
+    /// Result of the last WAL replay, surfaced once in the UI.
+    recovery: Mutex<Option<Value>>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -55,6 +57,7 @@ pub struct VaultManifest {
     pub graph: Value,
     pub journal: Vec<Value>,
     pub last_place: Option<Value>,
+    pub recovery: Option<Value>,
 }
 
 /// The only way to mutate a vault. Every variant is applied inside one
@@ -889,7 +892,7 @@ pub fn create_vault_at(path: &Path) -> Result<PathBuf, String> {
     Ok(root)
 }
 
-pub fn open_vault_at(path: &Path) -> Result<PathBuf, String> {
+pub fn recover_open_vault_at(path: &Path) -> Result<(PathBuf, Option<Value>), String> {
     let root = fs::canonicalize(path).map_err(|error| error.to_string())?;
 
     if !graph_path(&root).exists() {
@@ -901,13 +904,22 @@ pub fn open_vault_at(path: &Path) -> Result<PathBuf, String> {
     }
 
     ensure_vault_dirs(&root)?;
+
+    let recovery = match recover_wal_at(&root) {
+        Ok(report) => report,
+        Err(error) => {
+            log::warn!("Could not recover the write-ahead log: {error}");
+            None
+        }
+    };
+
     if let Err(error) = ensure_daily_snapshot(&root) {
         log::warn!("Could not snapshot vault: {error}");
     }
     if let Err(error) = rebuild_index_at(&root) {
         log::warn!("Could not rebuild search index: {error}");
     }
-    Ok(root)
+    Ok((root, recovery))
 }
 
 pub fn list_nodes_at(root: &Path) -> Result<Vec<NodeSummary>, String> {
@@ -1020,6 +1032,7 @@ pub fn manifest_at(root: &Path) -> Result<VaultManifest, String> {
         graph,
         journal,
         last_place,
+        recovery: None,
     })
 }
 
@@ -1171,9 +1184,9 @@ fn journal_descriptor(op: &VaultOp) -> Value {
 }
 
 /// The single write path. Order is fixed:
-/// lock → journal `tx` (fsynced) → atomic file writes → journal `tx.commit`.
-/// A `tx` without a matching commit is what a crash looks like; replay lands
-/// in M3, detection lands here.
+/// WAL (full ops, fsynced) → audit `tx` → atomic writes → audit `tx.commit`
+/// → clear WAL. A committed tx left in the WAL is ignored; a pending one is
+/// replayed idempotently by `recover_wal_at`.
 pub fn apply_ops_at(
     root: &Path,
     label: &str,
@@ -1184,13 +1197,61 @@ pub fn apply_ops_at(
         return Err("apply_ops needs at least one operation".to_string());
     }
 
-    let mut graph = read_json(&graph_path(root))?;
-    let mut graph_dirty = false;
-    let mut summaries: Vec<NodeSummary> = Vec::new();
-    let mut removed: Vec<String> = Vec::new();
-    let at = chrono::Utc::now().to_rfc3339();
+    validate_ops(root, ops)?;
 
-    // Validate every op before writing the first byte.
+    let at = chrono::Utc::now().to_rfc3339();
+    let tx_id = next_tx_id();
+
+    write_wal(
+        root,
+        &json!({
+            "txId": tx_id,
+            "label": label,
+            "at": at,
+            "ops": ops,
+        }),
+    )?;
+
+    append_journal_at(
+        root,
+        &json!({
+            "id": tx_id,
+            "type": "tx",
+            "at": at,
+            "payload": {
+                "label": label,
+                "ops": ops.iter().map(journal_descriptor).collect::<Vec<_>>(),
+            },
+        }),
+    )?;
+
+    let mut graph = read_json(&graph_path(root))?;
+    let (summaries, removed) = execute_ops(root, ops, &at, writes, &mut graph)?;
+
+    append_journal_at(
+        root,
+        &json!({
+            "id": next_tx_id(),
+            "type": "tx.commit",
+            "at": chrono::Utc::now().to_rfc3339(),
+            "payload": { "txId": tx_id },
+        }),
+    )?;
+
+    clear_wal(root)?;
+
+    // Only after the file write: derived edges must never reach graph.json.
+    inject_reference_edges(root, &mut graph)?;
+
+    Ok(ApplyResult {
+        tx_id,
+        nodes: summaries,
+        removed,
+        graph,
+    })
+}
+
+fn validate_ops(root: &Path, ops: &[VaultOp]) -> Result<(), String> {
     for op in ops {
         match op {
             VaultOp::WriteNode { node } => validate_node_value(node)?,
@@ -1246,19 +1307,19 @@ pub fn apply_ops_at(
         }
     }
 
-    let tx_id = next_tx_id();
-    append_journal_at(
-        root,
-        &json!({
-            "id": tx_id,
-            "type": "tx",
-            "at": at,
-            "payload": {
-                "label": label,
-                "ops": ops.iter().map(journal_descriptor).collect::<Vec<_>>(),
-            },
-        }),
-    )?;
+    Ok(())
+}
+
+fn execute_ops(
+    root: &Path,
+    ops: &[VaultOp],
+    at: &str,
+    writes: &Mutex<HashMap<PathBuf, Instant>>,
+    graph: &mut Value,
+) -> Result<(Vec<NodeSummary>, Vec<String>), String> {
+    let mut graph_dirty = false;
+    let mut summaries: Vec<NodeSummary> = Vec::new();
+    let mut removed: Vec<String> = Vec::new();
 
     for op in ops {
         match op {
@@ -1298,8 +1359,8 @@ pub fn apply_ops_at(
                 let path = node_path(root, id)?;
                 let mut node = read_json(&path)?;
                 node["status"] = Value::String(status.clone());
-                node["updatedAt"] = Value::String(at.clone());
-                node["lastTouchedAt"] = Value::String(at.clone());
+                node["updatedAt"] = Value::String(at.to_string());
+                node["lastTouchedAt"] = Value::String(at.to_string());
 
                 summaries.push(write_node_at(root, &node, writes)?);
             }
@@ -1351,8 +1412,8 @@ pub fn apply_ops_at(
                 let mut node = read_json(&path)?;
 
                 if node.get("deletedAt").is_none() {
-                    node["deletedAt"] = Value::String(at.clone());
-                    node["updatedAt"] = Value::String(at.clone());
+                    node["deletedAt"] = Value::String(at.to_string());
+                    node["updatedAt"] = Value::String(at.to_string());
                     write_node_at(root, &node, writes)?;
                 }
 
@@ -1366,35 +1427,140 @@ pub fn apply_ops_at(
                     object.remove("deletedAt");
                 }
 
-                node["updatedAt"] = Value::String(at.clone());
+                node["updatedAt"] = Value::String(at.to_string());
                 summaries.push(write_node_at(root, &node, writes)?);
             }
         }
     }
 
     if graph_dirty {
-        write_graph_at(root, &graph, writes)?;
+        write_graph_at(root, graph, writes)?;
     }
+
+    Ok((summaries, removed))
+}
+
+fn wal_path(root: &Path) -> PathBuf {
+    root.join(META_DIR).join("journal").join("wal.jsonl")
+}
+
+fn write_wal(root: &Path, entry: &Value) -> Result<(), String> {
+    let path = wal_path(root);
+    let parent = path
+        .parent()
+        .ok_or_else(|| "WAL path has no parent".to_string())?;
+
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+
+    let bytes = serde_json::to_vec(entry).map_err(|error| error.to_string())?;
+    atomic_write(&path, &bytes)
+}
+
+fn clear_wal(root: &Path) -> Result<(), String> {
+    atomic_write(&wal_path(root), b"")
+}
+
+fn journal_has_commit(root: &Path, tx_id: &str) -> Result<bool, String> {
+    let tail = read_journal_tail(root, 200)?;
+
+    Ok(tail.iter().any(|entry| {
+        entry.get("type").and_then(Value::as_str) == Some("tx.commit")
+            && entry
+                .get("payload")
+                .and_then(|payload| payload.get("txId"))
+                .and_then(Value::as_str)
+                == Some(tx_id)
+    }))
+}
+
+/// Replays a pending transaction left by a crash. Ops are idempotent, so
+/// running a partially applied tx again is safe.
+pub fn recover_wal_at(root: &Path) -> Result<Option<Value>, String> {
+    let path = wal_path(root);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(_) => return Ok(None),
+    };
+
+    if text.trim().is_empty() {
+        return Ok(None);
+    }
+
+    let entry: Value = match serde_json::from_str(&text) {
+        Ok(entry) => entry,
+        Err(error) => {
+            log::warn!("Could not read the write-ahead log: {error}");
+            return Ok(Some(json!({ "ops": 0, "error": error.to_string() })));
+        }
+    };
+
+    let tx_id = entry
+        .get("txId")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+
+    if tx_id.is_empty() {
+        clear_wal(root)?;
+        return Ok(None);
+    }
+
+    if journal_has_commit(root, &tx_id)? {
+        clear_wal(root)?;
+        return Ok(None);
+    }
+
+    let label = entry
+        .get("label")
+        .and_then(Value::as_str)
+        .unwrap_or("recover")
+        .to_string();
+    let at = entry
+        .get("at")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| chrono::Utc::now().to_rfc3339());
+    let ops: Vec<VaultOp> = match serde_json::from_value(
+        entry
+            .get("ops")
+            .cloned()
+            .unwrap_or_else(|| Value::Array(Vec::new())),
+    ) {
+        Ok(ops) => ops,
+        Err(error) => {
+            log::warn!("Could not parse the pending transaction: {error}");
+            return Ok(Some(json!({ "ops": 0, "error": error.to_string() })));
+        }
+    };
+
+    if ops.is_empty() {
+        clear_wal(root)?;
+        return Ok(None);
+    }
+
+    let writes = Mutex::new(HashMap::new());
+    let mut graph = read_json(&graph_path(root))?;
+    let (summaries, removed) = execute_ops(root, &ops, &at, &writes, &mut graph)?;
 
     append_journal_at(
         root,
         &json!({
             "id": next_tx_id(),
-            "type": "tx.commit",
+            "type": "tx.recover",
             "at": chrono::Utc::now().to_rfc3339(),
-            "payload": { "txId": tx_id },
+            "payload": { "txId": tx_id, "label": label, "ops": ops.len() },
         }),
     )?;
+    clear_wal(root)?;
 
-    // Only after the file write: derived edges must never reach graph.json.
-    inject_reference_edges(root, &mut graph)?;
-
-    Ok(ApplyResult {
-        tx_id,
-        nodes: summaries,
-        removed,
-        graph,
-    })
+    Ok(Some(json!({
+        "txId": tx_id,
+        "label": label,
+        "ops": ops.len(),
+        "nodes": summaries.len(),
+        "removed": removed.len(),
+    })))
 }
 
 fn active_root(state: &State<'_, VaultState>) -> Result<PathBuf, String> {
@@ -1507,6 +1673,10 @@ pub fn create_vault(
 ) -> Result<VaultManifest, String> {
     let root = create_vault_at(Path::new(&path))?;
     activate_vault(&state, &app, root.clone())?;
+    *state
+        .recovery
+        .lock()
+        .map_err(|_| "Vault state is poisoned".to_string())? = None;
     manifest_at(&root)
 }
 
@@ -1516,9 +1686,25 @@ pub fn open_vault(
     state: State<'_, VaultState>,
     app: AppHandle,
 ) -> Result<VaultManifest, String> {
-    let root = open_vault_at(Path::new(&path))?;
+    let (root, recovery) = recover_open_vault_at(Path::new(&path))?;
     activate_vault(&state, &app, root.clone())?;
-    manifest_at(&root)
+    *state
+        .recovery
+        .lock()
+        .map_err(|_| "Vault state is poisoned".to_string())? = recovery.clone();
+
+    let mut manifest = manifest_at(&root)?;
+    manifest.recovery = recovery;
+    Ok(manifest)
+}
+
+#[tauri::command]
+pub fn clear_recovery(state: State<'_, VaultState>) -> Result<(), String> {
+    *state
+        .recovery
+        .lock()
+        .map_err(|_| "Vault state is poisoned".to_string())? = None;
+    Ok(())
 }
 
 #[tauri::command]
@@ -1536,6 +1722,10 @@ pub fn close_vault(state: State<'_, VaultState>) -> Result<(), String> {
         .lock()
         .map_err(|_| "Vault state is poisoned".to_string())?;
     *root = None;
+    *state
+        .recovery
+        .lock()
+        .map_err(|_| "Vault state is poisoned".to_string())? = None;
     Ok(())
 }
 
@@ -1550,7 +1740,15 @@ pub fn get_vault(state: State<'_, VaultState>) -> Result<Option<VaultManifest>, 
     };
 
     match root {
-        Some(root) => manifest_at(&root).map(Some),
+        Some(root) => {
+            let mut manifest = manifest_at(&root)?;
+            manifest.recovery = state
+                .recovery
+                .lock()
+                .map_err(|_| "Vault state is poisoned".to_string())?
+                .clone();
+            Ok(Some(manifest))
+        }
         None => Ok(None),
     }
 }
@@ -1733,7 +1931,7 @@ mod tests {
         assert!(root.join("graph.json").exists());
         assert!(root.join("nodes").is_dir());
         assert!(root.join(".maru/journal").is_dir());
-        assert_eq!(open_vault_at(&root).unwrap(), root);
+        assert_eq!(recover_open_vault_at(&root).unwrap().0, root);
     }
 
     #[test]
@@ -2015,7 +2213,7 @@ mod tests {
         )
         .unwrap();
 
-        let reopened = open_vault_at(&root).unwrap();
+        let reopened = recover_open_vault_at(&root).unwrap().0;
         let manifest = manifest_at(&reopened).unwrap();
 
         assert_eq!(manifest.graph["threads"][0]["id"], "thread-1");
@@ -2493,5 +2691,161 @@ mod tests {
 
         assert_eq!(manifest_at(&root).unwrap().nodes.len(), 1);
         assert_eq!(search_index_at(&root, "Hello", 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn apply_ops_clears_the_wal() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::WriteNode {
+                node: test_node(&test_id()),
+            }],
+            &writes,
+        )
+        .unwrap();
+
+        assert!(fs::read_to_string(wal_path(&root)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn recovers_a_pending_wal_transaction() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let id = test_id();
+        let other = format!("01J{}", "1".repeat(23));
+        let at = "2026-01-01T00:00:00.000Z";
+
+        write_wal(
+            &root,
+            &json!({
+                "txId": "tx-test-recover",
+                "label": "test",
+                "at": at,
+                "ops": [
+                    { "op": "writeNode", "node": test_node(&id) },
+                    {
+                        "op": "addEdge",
+                        "edge": {
+                            "id": "edge-recover",
+                            "from": id.clone(),
+                            "to": other.clone(),
+                            "type": "expands",
+                            "createdAt": at
+                        }
+                    }
+                ]
+            }),
+        )
+        .unwrap();
+
+        let report = recover_wal_at(&root).unwrap().expect("recovery report");
+        assert_eq!(report["txId"], "tx-test-recover");
+        assert_eq!(report["ops"], 2);
+
+        let manifest = manifest_at(&root).unwrap();
+        assert_eq!(manifest.nodes.len(), 1);
+        assert!(
+            manifest.graph["edges"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|edge| edge["id"] == "edge-recover")
+        );
+        assert!(fs::read_to_string(wal_path(&root)).unwrap().is_empty());
+        assert!(
+            read_journal_tail(&root, 10)
+                .unwrap()
+                .iter()
+                .any(|entry| entry["type"] == "tx.recover")
+        );
+    }
+
+    #[test]
+    fn replaying_a_wal_transaction_is_idempotent() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let id = test_id();
+        let other = format!("01J{}", "1".repeat(23));
+        let at = "2026-01-01T00:00:00.000Z";
+
+        let ops = json!([
+            { "op": "writeNode", "node": test_node(&id) },
+            {
+                "op": "addEdge",
+                "edge": {
+                    "id": "edge-replay",
+                    "from": id.clone(),
+                    "to": other.clone(),
+                    "type": "expands",
+                    "createdAt": at
+                }
+            }
+        ]);
+        let parsed: Vec<VaultOp> = serde_json::from_value(ops.clone()).unwrap();
+
+        apply_ops_at(&root, "test", &parsed, &writes).unwrap();
+        let edge_count = read_json(&graph_path(&root)).unwrap()["edges"]
+            .as_array()
+            .unwrap()
+            .len();
+
+        write_wal(
+            &root,
+            &json!({
+                "txId": "tx-replay",
+                "label": "test",
+                "at": at,
+                "ops": ops
+            }),
+        )
+        .unwrap();
+        recover_wal_at(&root).unwrap();
+
+        let manifest = manifest_at(&root).unwrap();
+        assert_eq!(manifest.nodes.len(), 1);
+        assert_eq!(
+            manifest.graph["edges"].as_array().unwrap().len(),
+            edge_count
+        );
+    }
+
+    #[test]
+    fn discards_a_wal_transaction_that_already_committed() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let id = test_id();
+        let at = "2026-01-01T00:00:00.000Z";
+
+        write_wal(
+            &root,
+            &json!({
+                "txId": "tx-done",
+                "label": "test",
+                "at": at,
+                "ops": [{ "op": "writeNode", "node": test_node(&id) }]
+            }),
+        )
+        .unwrap();
+
+        append_journal_at(
+            &root,
+            &json!({
+                "id": "commit-1",
+                "type": "tx.commit",
+                "at": at,
+                "payload": { "txId": "tx-done" }
+            }),
+        )
+        .unwrap();
+
+        assert!(recover_wal_at(&root).unwrap().is_none());
+        assert!(!root.join("nodes").join(format!("{id}.json")).exists());
+        assert!(fs::read_to_string(wal_path(&root)).unwrap().is_empty());
     }
 }

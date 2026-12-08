@@ -5,6 +5,7 @@ import { EditorSpike } from './editor-spike/editor-spike';
 import { FlowReal } from './flow-real/flow-real';
 import { initMaruMockup } from './maru-mockup';
 import { VaultSpike } from './vault-spike/vault-spike';
+import { VaultService } from './services/vault.service';
 import { WorkbenchStore } from './workbench/workbench.store';
 
 @Component({
@@ -15,6 +16,7 @@ import { WorkbenchStore } from './workbench/workbench.store';
 })
 export class App implements AfterViewInit {
   readonly store = inject(WorkbenchStore);
+  readonly vault = inject(VaultService);
 
   readonly spike = signal(new URLSearchParams(window.location.search).get('spike') ?? '');
 

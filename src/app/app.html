@@ -208,6 +208,21 @@
     </main>
   </div>
 } @else {
+  @if (vault.manifest()?.recovery; as recovery) {
+    <div class="recovery-banner" role="status">
+      @if (recovery.error) {
+        <span> 上次写入的恢复日志无法读取，请检查 <code>.maru/journal/wal.jsonl</code>。 </span>
+      } @else {
+        <span>
+          上次写入未完成，已重放 {{ recovery.ops }} 个操作{{
+            recovery.label ? '（' + recovery.label + '）' : ''
+          }}。
+        </span>
+      }
+      <button type="button" (click)="vault.dismissRecovery()">知道了</button>
+    </div>
+  }
+
   @if (spike() === '') {
     @defer (on immediate) {
       <app-flow-real [class.view-hidden]="store.mode() !== 'flow'" />
