@@ -1,0 +1,30 @@
+[package]
+name = "maru"
+version = "0.1.0"
+description = "Maru — a quiet, offline, graph-first thinking tool"
+authors = ["Maru"]
+license = ""
+repository = ""
+edition = "2024"
+rust-version = "1.92"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "maru_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.13.0", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-dialog = "2"
+tempfile = "3.27.0"
+notify = "9.0.0"
+chrono = { version = "0.4.45", features = ["serde"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }

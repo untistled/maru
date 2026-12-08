@@ -1,0 +1,199 @@
+<div class="app atlas-app">
+  <header class="topbar">
+    <a class="brand atlas-brand" href="/" aria-label="Maru">
+      <svg class="enso-icon" viewBox="0 0 460 460" aria-hidden="true">
+        <path
+          d="M320 38C190 20 60 115 42 245C25 370 120 435 240 430C360 425 432 330 425 220C420 145 380 80 305 48"
+          vector-effect="non-scaling-stroke"
+        />
+        <circle cx="232" cy="238" r="8" />
+      </svg>
+      <span class="brand-name">Maru</span>
+    </a>
+
+    <nav class="modes" aria-label="视图">
+      <a class="mode" href="/">Flow</a>
+      <a class="mode active" href="?screen=atlas">Atlas</a>
+    </nav>
+
+    <div class="thread-title">
+      {{ vault.manifest() ? 'Atlas · ' + vault.nodes().length + ' 个节点' : 'Atlas' }}
+    </div>
+
+    <div class="top-actions">
+      @if (!vault.isTauri && demo) {
+        <span class="save-state">DEMO</span>
+      } @else if (!vault.isTauri) {
+        <span class="save-state">需要 Tauri</span>
+      } @else if (!vault.manifest()) {
+        <button type="button" class="ghost-btn" (click)="openVault()">打开 Vault</button>
+        <button type="button" class="ghost-btn" (click)="createVault()">创建 Vault</button>
+      } @else {
+        <span class="save-state atlas-count">
+          {{ visibleNodes().length }} / {{ vault.nodes().length }}
+        </span>
+        <button type="button" class="ghost-btn" (click)="openVault()">切换 Vault</button>
+      }
+    </div>
+  </header>
+
+  <main class="stage">
+    <section class="screen atlas active">
+      <div class="watercolor w1"></div>
+      <div class="watercolor w2"></div>
+      <div class="watercolor w3"></div>
+
+      @if (vault.error(); as error) {
+        <div class="atlas-error">{{ error }}</div>
+      }
+
+      @if (!vault.isTauri && !demo) {
+        <div class="flow-welcome">
+          <div class="flow-welcome-card">
+            <div class="flow-welcome-kicker">M2 · REAL ATLAS</div>
+            <h1>真实 Atlas 需要 Tauri</h1>
+            <p>运行 <code>bunx tauri dev</code>，用顶部 Flow / Atlas 切换。</p>
+            <p>
+              浏览器里可以打开 <a href="?screen=atlas&demo=1">Atlas demo</a>， 或回到
+              <a href="?mockup=1">静态视觉壳</a>。
+            </p>
+          </div>
+        </div>
+      } @else if (!vault.manifest()) {
+        <div class="flow-welcome">
+          <div class="flow-welcome-card">
+            <div class="flow-welcome-kicker">MARU / ATLAS</div>
+            <h1>打开或创建一个 Vault</h1>
+            <p>Atlas 会读取同一份 vault：<code>nodes/*.json</code> + <code>graph.json</code>。</p>
+            <div class="flow-welcome-actions">
+              <button type="button" class="atlas-btn atlas-btn-primary" (click)="openVault()">
+                打开 Vault
+              </button>
+              <button type="button" class="atlas-btn" (click)="createVault()">创建 Vault</button>
+            </div>
+          </div>
+        </div>
+      } @else {
+        @for (label of clusterLabels(); track label.kind) {
+          <div class="cluster-label" [style.left.%]="label.x" [style.top.%]="label.y">
+            {{ label.label }} · {{ label.count }}
+          </div>
+        }
+
+        <svg
+          class="atlas-edges"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          @for (edge of edgeViews(); track edge.id) {
+            <path
+              [attr.d]="edge.d"
+              [class.dashed]="edge.dashed"
+              [class.active]="edge.active"
+              vector-effect="non-scaling-stroke"
+            ></path>
+          }
+        </svg>
+
+        <div class="atlas-cards">
+          @for (placed of placedNodes(); track placed.node.id) {
+            <button
+              type="button"
+              class="atlas-card atlas-node"
+              [class.question]="placed.node.kind === 'question'"
+              [class.source]="placed.node.kind === 'source'"
+              [class.parked]="placed.node.status === 'parked'"
+              [class.dense]="placed.dense"
+              [class.selected]="selectedId() === placed.node.id"
+              [style.left.%]="placed.x"
+              [style.top.%]="placed.y"
+              [style.width.%]="placed.width"
+              (click)="select(placed.node.id)"
+              (dblclick)="openInFlow(placed.node.id)"
+            >
+              <span class="kind">
+                {{ kindLabel(placed.node.kind) }}
+                @if (placed.node.status === 'parked') {
+                  <span class="parked-tag">parked</span>
+                }
+              </span>
+              <span class="atlas-node-title">{{ placed.node.title }}</span>
+              @if (placed.node.kind === 'question') {
+                <span class="seal">?</span>
+              }
+            </button>
+          }
+        </div>
+
+        @if (visibleNodes().length === 0) {
+          <div class="atlas-empty">
+            <p>这个镜头里没有节点。</p>
+            <button type="button" class="atlas-btn" (click)="clearFilters()">清除筛选</button>
+          </div>
+        }
+
+        <div class="filter-tray">
+          <span class="tray-label">筛选</span>
+          <button
+            type="button"
+            class="chip"
+            [class.active]="hasFilter('question')"
+            (click)="toggleFilter('question')"
+          >
+            问题 {{ counts().question }}
+          </button>
+          <button
+            type="button"
+            class="chip"
+            [class.active]="hasFilter('parked')"
+            (click)="toggleFilter('parked')"
+          >
+            停泊 {{ counts().parked }}
+          </button>
+          <button
+            type="button"
+            class="chip"
+            [class.active]="hasFilter('orphan')"
+            (click)="toggleFilter('orphan')"
+          >
+            孤儿 {{ counts().orphan }}
+          </button>
+          <button
+            type="button"
+            class="chip"
+            [class.active]="hasFilter('recent')"
+            (click)="toggleFilter('recent')"
+          >
+            最近 {{ counts().recent }}
+          </button>
+          @if (filters().length) {
+            <button type="button" class="chip atlas-clear" (click)="clearFilters()">清除</button>
+          }
+        </div>
+
+        @if (selected(); as node) {
+          <aside class="atlas-inspector">
+            <div class="atlas-inspector-kicker">{{ kindLabel(node.kind) }} · {{ node.status }}</div>
+            <div class="atlas-inspector-title">{{ node.title }}</div>
+            <div class="atlas-inspector-meta">
+              {{ selectedDegree() }} 条连接 · 最近
+              {{ formatDate(node.lastTouchedAt || node.updatedAt) }}
+            </div>
+            <div class="atlas-inspector-actions">
+              <button
+                type="button"
+                class="atlas-btn atlas-btn-primary"
+                (click)="openInFlow(node.id)"
+              >
+                进入 Flow →
+              </button>
+              <button type="button" class="atlas-btn" (click)="selectedId.set(null)">取消</button>
+            </div>
+            <div class="atlas-inspector-hint">双击任意节点也可回到 Flow · Esc 取消选择</div>
+          </aside>
+        }
+      }
+    </section>
+  </main>
+</div>

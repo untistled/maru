@@ -1,0 +1,167 @@
+<div class="vault-shell">
+  <header class="vault-topbar">
+    <a class="vault-brand" href="/" aria-label="Maru">
+      <svg class="vault-enso" viewBox="0 0 460 460" aria-hidden="true">
+        <path
+          d="M320 38C190 20 60 115 42 245C25 370 120 435 240 430C360 425 432 330 425 220C420 145 380 80 305 48"
+          vector-effect="non-scaling-stroke"
+        />
+        <circle cx="232" cy="238" r="8" />
+      </svg>
+      <span>Maru</span>
+    </a>
+    <span class="vault-sep">/</span>
+    <span class="vault-title">Vault Spike</span>
+    <span class="vault-note">Tauri file IO · atomic JSON · journal</span>
+    <a class="vault-link" href="?spike=editor">Editor</a>
+    <a class="vault-link" href="?spike=canvas">Canvas</a>
+    <a class="vault-link" href="?spike=flow">Flow</a>
+    <a class="vault-back" href="/">← 回到 Flow</a>
+  </header>
+
+  <main class="vault-main">
+    <aside class="vault-sidebar">
+      <div class="vault-actions">
+        <button
+          type="button"
+          class="vault-btn vault-btn-primary"
+          [disabled]="!vault.isTauri || vault.busy()"
+          (click)="openVault()"
+        >
+          打开 Vault
+        </button>
+        <button
+          type="button"
+          class="vault-btn"
+          [disabled]="!vault.isTauri || vault.busy()"
+          (click)="createVault()"
+        >
+          创建 Vault
+        </button>
+        <button
+          type="button"
+          class="vault-btn"
+          [disabled]="!vault.manifest() || vault.busy()"
+          (click)="newThought()"
+        >
+          新建想法
+        </button>
+        <button
+          type="button"
+          class="vault-btn"
+          [disabled]="!vault.isTauri || vault.busy()"
+          (click)="vault.refresh()"
+        >
+          刷新
+        </button>
+      </div>
+
+      <div class="vault-root">{{ vault.root() ?? '未打开 Vault' }}</div>
+
+      @if (vault.error(); as error) {
+        <div class="vault-error">{{ error }}</div>
+      }
+
+      @if (!vault.isTauri) {
+        <div class="vault-browser-note">
+          Vault API 需要 Tauri。运行 <code>bunx tauri dev</code>，然后按
+          <code>Ctrl+Shift+3</code> 打开本页。
+        </div>
+      }
+
+      <div class="vault-stats">
+        <div>
+          <span>nodes</span>
+          <strong>{{ vault.nodes().length }}</strong>
+        </div>
+        <div>
+          <span>edges</span>
+          <strong>{{ vault.graph()?.edges?.length ?? 0 }}</strong>
+        </div>
+        <div>
+          <span>journal</span>
+          <strong>{{ vault.manifest()?.journal?.length ?? 0 }}</strong>
+        </div>
+      </div>
+
+      <div class="vault-list">
+        @for (node of vault.nodes(); track node.id) {
+          <button
+            type="button"
+            class="vault-node"
+            [class.active]="selectedId() === node.id"
+            (click)="selectNode(node.id)"
+          >
+            <span class="vault-node-title">{{ node.title }}</span>
+            <span class="vault-node-meta">
+              {{ node.kind }} · {{ node.status }} · {{ formatTime(node.updatedAt) }}
+            </span>
+          </button>
+        } @empty {
+          <div class="vault-empty-list">还没有节点</div>
+        }
+      </div>
+
+      @if (vault.lastEvent(); as event) {
+        <div class="vault-event">watcher: {{ event.kind }} · {{ event.paths.length }} path(s)</div>
+      }
+    </aside>
+
+    <section class="vault-editor">
+      @if (selectedNode(); as node) {
+        <div class="vault-editor-head">
+          <div class="vault-tabs">
+            <button
+              type="button"
+              class="vault-tab"
+              [class.active]="mode() === 'editor'"
+              (click)="setMode('editor')"
+            >
+              Editor
+            </button>
+            <button
+              type="button"
+              class="vault-tab"
+              [class.active]="mode() === 'json'"
+              (click)="setMode('json')"
+            >
+              JSON
+            </button>
+          </div>
+
+          <span class="vault-meta-line"> {{ node.id }} · {{ node.blocks.length }} blocks </span>
+
+          <button
+            type="button"
+            class="vault-btn"
+            [disabled]="vault.busy()"
+            (click)="reloadSelected()"
+          >
+            重新读取
+          </button>
+          <button type="button" class="vault-btn" (click)="copyJson()">复制 JSON</button>
+          <button type="button" class="vault-btn" [disabled]="vault.busy()" (click)="closeVault()">
+            关闭 Vault
+          </button>
+        </div>
+
+        @if (mode() === 'editor') {
+          <app-document-editor [nodeId]="selectedId()" />
+        } @else {
+          <pre class="vault-json">{{ selectedJson() }}</pre>
+        }
+      } @else {
+        <div class="vault-empty">
+          <div class="vault-empty-title">打开或创建一个 Vault</div>
+          <p>
+            Vault 是一个普通文件夹：<code>nodes/*.json</code> + <code>graph.json</code> +
+            <code>.maru/journal/ops.jsonl</code>。
+          </p>
+          <p>
+            在 Tauri 里按 <code>Ctrl+Shift+3</code> 打开本页；点“创建 Vault”选一个空文件夹即可。
+          </p>
+        </div>
+      }
+    </section>
+  </main>
+</div>

@@ -1,0 +1,336 @@
+.spike-shell {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.spike-topbar {
+  flex: 0 0 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--paper);
+}
+
+.spike-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+  text-decoration: none;
+  font-family: var(--serif);
+  font-size: 17px;
+}
+
+.spike-enso {
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+}
+
+.spike-enso path {
+  fill: none;
+  stroke: var(--moss);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.spike-enso circle {
+  fill: var(--moss);
+}
+
+.spike-sep {
+  color: var(--muted);
+  opacity: 0.5;
+}
+
+.spike-title {
+  font-family: var(--serif);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.spike-note {
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.spike-back {
+  margin-left: auto;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 11px;
+  border-bottom: 1px solid transparent;
+  transition:
+    color 0.18s var(--ease),
+    border-color 0.18s var(--ease);
+}
+
+.spike-back:hover {
+  color: var(--ink);
+  border-color: var(--hairline-strong);
+}
+
+.spike-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+}
+
+.spike-editor-pane {
+  min-height: 0;
+  overflow: auto;
+  padding: 34px 32px 60px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.spike-paper {
+  width: min(760px, 100%);
+  padding: 22px 26px 28px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.spike-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.spike-btn {
+  padding: 5px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 0.15s var(--ease),
+    color 0.15s var(--ease);
+}
+
+.spike-btn-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.spike-btn:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.spike-btn-primary {
+  background: var(--moss-soft);
+  color: var(--ink);
+  border-color: var(--moss);
+}
+
+.spike-toolbar-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 5px;
+  background: var(--hairline);
+}
+
+.spike-editor {
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.75;
+  color: var(--ink);
+}
+
+.spike-editor .spike-prosemirror {
+  min-height: 420px;
+  outline: none;
+}
+
+.spike-block {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 8px 5px calc(8px + var(--indent, 0) * 22px);
+  border-radius: 6px;
+  transition: background-color 0.15s var(--ease);
+}
+
+.spike-block:hover {
+  background: var(--surface-2);
+}
+
+.spike-handle {
+  flex: 0 0 12px;
+  width: 12px;
+  margin-top: 3px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  line-height: 1.9;
+  letter-spacing: -1px;
+  opacity: 0;
+  cursor: grab;
+  user-select: none;
+  transition: opacity 0.15s var(--ease);
+}
+
+.spike-block:hover .spike-handle {
+  opacity: 0.6;
+}
+
+.spike-bullet {
+  flex: 0 0 5px;
+  width: 5px;
+  height: 5px;
+  margin-top: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.55;
+}
+
+.spike-block:not([data-indent='0']) .spike-bullet {
+  background: transparent;
+  border: 1px solid var(--muted);
+  opacity: 0.65;
+}
+
+.spike-block-content {
+  flex: 1;
+  min-width: 0;
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.spike-block[data-placeholder]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 5px;
+  left: calc(8px + var(--indent, 0) * 22px + 21px);
+  color: var(--muted);
+  font-family: var(--serif);
+  font-style: italic;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.spike-ref,
+.spike-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--indigo-soft);
+  color: var(--indigo);
+  font-family: var(--sans);
+  font-size: 0.82em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.spike-hint {
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9.5px;
+  letter-spacing: 0.03em;
+}
+
+.spike-debug {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  overflow: auto;
+  border-left: 1px solid var(--hairline);
+  background: var(--surface-2);
+}
+
+.spike-debug-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--sans);
+  font-size: 8.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.spike-count {
+  color: var(--ink-2);
+  letter-spacing: 0.06em;
+}
+
+.spike-status {
+  padding: 8px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--moss);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.spike-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.spike-json {
+  flex: 1;
+  min-height: 220px;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 920px) {
+  .spike-main {
+    grid-template-columns: 1fr;
+  }
+
+  .spike-debug {
+    display: none;
+  }
+
+  .spike-note {
+    display: none;
+  }
+}

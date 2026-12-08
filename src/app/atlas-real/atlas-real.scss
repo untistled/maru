@@ -1,0 +1,286 @@
+:host {
+  display: block;
+  height: 100vh;
+}
+
+.atlas-brand {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.atlas-brand .brand-name {
+  color: var(--ink);
+}
+
+.modes .mode {
+  text-decoration: none;
+}
+
+.atlas-count {
+  font-family: var(--mono);
+  letter-spacing: 0.06em;
+}
+
+.atlas-error {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 30;
+  max-width: min(720px, calc(100vw - 48px));
+  padding: 8px 12px;
+  border: 1px solid var(--clay-soft);
+  border-radius: 7px;
+  background: var(--clay-soft);
+  color: var(--clay);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  line-height: 1.5;
+  transform: translateX(-50%);
+}
+
+.atlas-node {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+.atlas-node-title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.atlas-node .kind {
+  opacity: 0.75;
+}
+
+.atlas-node.source .kind {
+  color: var(--indigo);
+}
+
+.atlas-node.parked {
+  border-style: dashed;
+  color: var(--ink-2);
+  opacity: 0.78;
+  background: color-mix(in srgb, var(--surface) 82%, var(--paper));
+}
+
+.atlas-node.selected {
+  border-color: var(--moss);
+  box-shadow:
+    0 0 0 1px var(--moss-soft),
+    var(--shadow-md);
+  opacity: 1;
+}
+
+.parked-tag {
+  margin-left: 5px;
+  color: var(--clay);
+  font-size: 7px;
+  letter-spacing: 0.1em;
+  opacity: 0.8;
+}
+
+.atlas-node.dense {
+  padding: 8px 10px 9px;
+  font-size: 12.5px;
+  line-height: 1.28;
+}
+
+.atlas-node.dense .kind {
+  margin-bottom: 4px;
+  font-size: 7px;
+}
+
+.atlas-node.dense .seal {
+  top: 6px;
+  right: 7px;
+  width: 14px;
+  height: 14px;
+  font-size: 8px;
+}
+
+.atlas-edges path.active {
+  stroke: var(--moss);
+  stroke-opacity: 0.5;
+  stroke-width: 1.4;
+}
+
+.atlas-edges path.dashed {
+  stroke-dasharray: 3 4;
+}
+
+.atlas-empty {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 22px 26px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  transform: translate(-50%, -50%);
+}
+
+.atlas-empty p {
+  margin: 0;
+}
+
+.atlas-btn {
+  padding: 6px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition:
+    background-color 0.18s var(--ease),
+    color 0.18s var(--ease),
+    border-color 0.18s var(--ease);
+}
+
+.atlas-btn:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.atlas-btn-primary {
+  border-color: var(--moss);
+  background: var(--moss-soft);
+  color: var(--ink);
+}
+
+.atlas-clear {
+  color: var(--clay);
+}
+
+.atlas-inspector {
+  position: absolute;
+  right: 28px;
+  bottom: 24px;
+  z-index: 6;
+  width: 258px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.atlas-inspector-kicker {
+  margin-bottom: 7px;
+  color: var(--clay);
+  font-family: var(--sans);
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.atlas-inspector-title {
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 16.5px;
+  line-height: 1.34;
+}
+
+.atlas-inspector-meta {
+  margin-top: 7px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9.5px;
+}
+
+.atlas-inspector-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.atlas-inspector-hint {
+  margin-top: 10px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 8.5px;
+  line-height: 1.4;
+  opacity: 0.72;
+}
+
+/* Shared welcome layout, scoped to this component. */
+.flow-welcome {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+
+.flow-welcome-card {
+  width: min(560px, 100%);
+  padding: 28px 32px 30px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.flow-welcome-kicker {
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 8.5px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.flow-welcome-card h1 {
+  margin: 0 0 12px;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.flow-welcome-card p {
+  margin: 0 0 10px;
+}
+
+.flow-welcome-card code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 0.92em;
+}
+
+.flow-welcome-card a {
+  color: var(--indigo);
+  text-decoration: none;
+  border-bottom: 1px solid var(--indigo-soft);
+}
+
+.flow-welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+@media (max-width: 1100px) {
+  .atlas-inspector {
+    width: 230px;
+  }
+}

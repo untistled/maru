@@ -1,0 +1,401 @@
+<div class="app" [class.doc-open]="docOpen()">
+  <header class="topbar">
+    <a class="brand flow-brand" href="/" aria-label="Maru">
+      <svg class="enso-icon" viewBox="0 0 460 460" aria-hidden="true">
+        <path
+          d="M320 38C190 20 60 115 42 245C25 370 120 435 240 430C360 425 432 330 425 220C420 145 380 80 305 48"
+          vector-effect="non-scaling-stroke"
+        />
+        <circle cx="232" cy="238" r="8" />
+      </svg>
+      <span class="brand-name">Maru</span>
+    </a>
+
+    <nav class="modes" aria-label="视图">
+      <a class="mode active" href="/">Flow</a>
+      <a class="mode" href="?screen=atlas">Atlas</a>
+    </nav>
+
+    <div class="thread-title">
+      {{ focusSummary()?.title ?? (vault.manifest() ? 'Vault' : 'Maru') }}
+    </div>
+
+    <div class="top-actions">
+      @if (!vault.isTauri && demo) {
+        <span class="save-state">DEMO</span>
+      } @else if (!vault.isTauri) {
+        <span class="save-state">需要 Tauri</span>
+      } @else if (!vault.manifest()) {
+        <button type="button" class="ghost-btn" (click)="openVault()">打开 Vault</button>
+        <button type="button" class="ghost-btn" (click)="createVault()">创建 Vault</button>
+      } @else {
+        <button
+          type="button"
+          class="ghost-btn"
+          [disabled]="!focusId() || creating()"
+          (click)="newChild()"
+          title="新建子节点 (Enter)"
+        >
+          + 子节点
+        </button>
+        <button
+          type="button"
+          class="ghost-btn"
+          [disabled]="!focusId() || creating()"
+          (click)="toggleRelation()"
+          title="选择关联类型 (Ctrl+Enter 默认 relates)"
+        >
+          关联 ▾
+        </button>
+        <button
+          type="button"
+          class="park-chip"
+          [disabled]="!vault.manifest()"
+          (click)="togglePark()"
+          title="停泊区 (P)"
+        >
+          停泊 <span class="park-num">{{ parked().length }}</span>
+        </button>
+        <button
+          type="button"
+          class="ghost-btn"
+          [disabled]="history().length === 0"
+          (click)="toggleHistory()"
+        >
+          历史
+        </button>
+        <button type="button" class="ghost-btn" [disabled]="creating()" (click)="newThought()">
+          新想法
+        </button>
+        <button type="button" class="ghost-btn" (click)="openVault()">切换 Vault</button>
+        <button type="button" class="icon-btn" (click)="toggleSearch()" title="搜索 (Ctrl+K)">
+          ⌕
+        </button>
+        <button
+          type="button"
+          class="icon-btn"
+          [disabled]="!focusId()"
+          (click)="toggleDoc()"
+          title="文档 (D)"
+        >
+          ▤
+        </button>
+      }
+    </div>
+  </header>
+
+  <main class="stage">
+    @if (vault.error(); as error) {
+      <div class="flow-error">{{ error }}</div>
+    }
+
+    @if (parkOpen()) {
+      <div class="park-popover open flow-park">
+        <div class="pop-kicker">停泊区</div>
+        <input
+          #parkInput
+          class="flow-park-input"
+          [value]="parkDraft()"
+          [disabled]="!focusId()"
+          placeholder="先记下，不追这条岔路…"
+          autofocus
+          (input)="onParkInput($event)"
+          (keydown.enter)="submitPark()"
+          (keydown.escape)="parkOpen.set(false)"
+        />
+        <div class="flow-park-list">
+          @for (node of parked(); track node.id) {
+            <div class="flow-park-item">
+              <button type="button" class="pop-item flow-park-focus" (click)="focusParked(node.id)">
+                {{ node.title }}
+              </button>
+              <button type="button" class="flow-park-restore" (click)="restoreParked(node.id)">
+                恢复
+              </button>
+            </div>
+          } @empty {
+            <div class="flow-park-empty">还没有停泊的想法</div>
+          }
+        </div>
+      </div>
+    }
+
+    @if (historyOpen()) {
+      <div class="park-popover open flow-history">
+        <div class="pop-kicker">历史</div>
+        <div class="flow-history-list">
+          @for (entry of historyEntries(); track entry.index) {
+            <button
+              type="button"
+              class="pop-item flow-history-item"
+              [class.current]="entry.index === historyIndex()"
+              (click)="historyClick(entry.index)"
+            >
+              <span class="flow-history-title">{{ entry.node.title }}</span>
+              <span class="flow-history-time">{{ formatTime(entry.at) }}</span>
+            </button>
+          } @empty {
+            <div class="flow-park-empty">还没有历史</div>
+          }
+        </div>
+      </div>
+    }
+
+    @if (relationOpen()) {
+      <div class="park-popover open flow-relation">
+        <div class="pop-kicker">关系类型</div>
+        <button type="button" class="pop-item" (click)="chooseRelation('relates')">
+          relates · 关联 <span>↗</span>
+        </button>
+        <button type="button" class="pop-item" (click)="chooseRelation('opposes')">
+          opposes · 反对 <span>≠</span>
+        </button>
+        <button type="button" class="pop-item" (click)="chooseRelation('answers')">
+          answers · 回答 <span>∴</span>
+        </button>
+        <button type="button" class="pop-item" (click)="chooseRelation('cites')">
+          cites · 引用 <span>”</span>
+        </button>
+      </div>
+    }
+
+    @if (assocOpen()) {
+      <div class="park-popover open flow-assoc-popover">
+        <div class="pop-kicker">关联 {{ associations().length }}</div>
+        @for (node of associations(); track node.id) {
+          <button type="button" class="pop-item" (click)="chooseAssociation(node.id)">
+            {{ node.title }}
+          </button>
+        } @empty {
+          <div class="flow-park-empty">没有关联</div>
+        }
+      </div>
+    }
+
+    @if (searchOpen()) {
+      <div class="flow-search-backdrop" (click)="searchOpen.set(false)"></div>
+      <div class="flow-search">
+        <input
+          #searchInput
+          class="flow-search-input"
+          [value]="searchQuery()"
+          placeholder="搜索节点…"
+          (input)="onSearchInput($event)"
+          (keydown.enter)="chooseFirstSearch()"
+          (keydown.escape)="searchOpen.set(false)"
+        />
+        <div class="flow-search-results">
+          @for (hit of searchResults(); track hit.nodeId) {
+            <button type="button" class="flow-search-item" (click)="chooseSearch(hit.nodeId)">
+              <span class="flow-search-text">
+                <span class="flow-search-title">{{ hit.title }}</span>
+                @if (hit.snippet) {
+                  <span class="flow-search-snippet">{{ hit.snippet }}</span>
+                }
+              </span>
+              <span class="flow-search-kind">
+                {{ searchKind(hit.nodeId) }}
+                @if (!hit.titleMatch) {
+                  · 块
+                }
+              </span>
+            </button>
+          } @empty {
+            <div class="flow-search-empty">
+              {{ searching() ? '搜索中…' : '没有匹配的节点' }}
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    @if (!vault.isTauri && !demo) {
+      <div class="flow-welcome">
+        <div class="flow-welcome-card">
+          <div class="flow-welcome-kicker">M1 · REAL FLOW</div>
+          <h1>真实 Flow 需要 Tauri</h1>
+          <p>运行 <code>bunx tauri dev</code>，然后按 <code>Ctrl+Shift+4</code> 打开本页。</p>
+          <p>
+            浏览器里仍可以看 <a href="?mockup=1">静态视觉壳</a>、
+            <a href="?spike=vault">Vault spike</a>，或者
+            <a href="?spike=flow&demo=1">Flow demo</a>。
+          </p>
+        </div>
+      </div>
+    } @else if (!vault.manifest()) {
+      <div class="flow-welcome">
+        <div class="flow-welcome-card">
+          <div class="flow-welcome-kicker">MARU / M1</div>
+          <h1>打开或创建一个 Vault</h1>
+          <p>
+            Vault 是普通文件夹：<code>nodes/*.json</code> + <code>graph.json</code> +
+            <code>.maru/journal</code>。
+          </p>
+          <div class="flow-welcome-actions">
+            <button type="button" class="flow-btn flow-btn-primary" (click)="openVault()">
+              打开 Vault
+            </button>
+            <button type="button" class="flow-btn" (click)="createVault()">创建 Vault</button>
+          </div>
+        </div>
+      </div>
+    } @else if (!focusSummary()) {
+      <div class="flow-welcome">
+        <div class="flow-welcome-card">
+          <div class="flow-welcome-kicker">VAULT</div>
+          <h1>还没有想法</h1>
+          <p>从一个问题或一个念头开始。</p>
+          <div class="flow-welcome-actions">
+            <button type="button" class="flow-btn flow-btn-primary" (click)="newThought()">
+              新建第一个想法
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else {
+      <section class="screen flow active">
+        <div class="enso-ring" aria-hidden="true">
+          <svg viewBox="0 0 460 460">
+            <path
+              d="M320 38C190 20 60 115 42 245C25 370 120 435 240 430C360 425 432 330 425 220C420 145 380 80 305 48"
+              pathLength="1"
+              vector-effect="non-scaling-stroke"
+            />
+          </svg>
+        </div>
+
+        <svg class="edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          @for (edge of edgeViews(); track edge.id) {
+            <path
+              [attr.d]="edge.d"
+              [class.dashed]="edge.dashed"
+              vector-effect="non-scaling-stroke"
+            ></path>
+          }
+        </svg>
+
+        <div class="nodes">
+          @if (layout(); as l) {
+            @for (placed of l.parents; track placed.node.id) {
+              <button
+                type="button"
+                class="node parent"
+                [style.left.%]="placed.x"
+                [style.top.%]="placed.y"
+                (click)="focus(placed.node.id)"
+                (dblclick)="openDoc(placed.node.id)"
+              >
+                <span class="node-title">{{ placed.node.title }}</span>
+              </button>
+            }
+
+            @for (placed of l.associations; track placed.node.id) {
+              <button
+                type="button"
+                class="node assoc"
+                [style.left.%]="placed.x"
+                [style.top.%]="placed.y"
+                (click)="focus(placed.node.id)"
+                (dblclick)="openDoc(placed.node.id)"
+              >
+                <span class="node-title">{{ placed.node.title }}</span>
+              </button>
+            }
+
+            @if (l.associationOverflow > 0) {
+              <button
+                type="button"
+                class="node assoc flow-assoc-more"
+                style="left: 43%; top: 90%"
+                (click)="toggleAssociations()"
+              >
+                +{{ l.associationOverflow }} 关联
+              </button>
+            }
+
+            @for (placed of l.children; track placed.node.id) {
+              <button
+                type="button"
+                class="node child"
+                [style.left.%]="placed.x"
+                [style.top.%]="placed.y"
+                (click)="focus(placed.node.id)"
+                (dblclick)="openDoc(placed.node.id)"
+              >
+                <span class="node-title">{{ placed.node.title }}</span>
+              </button>
+            }
+
+            <button
+              type="button"
+              class="node focus"
+              style="left: 43%; top: 50%"
+              (click)="focus(l.focus.id)"
+              (dblclick)="openDoc(l.focus.id)"
+            >
+              @if (l.focus.kind === 'question') {
+                <span class="node-kind">Question</span>
+              }
+              <span class="node-title">{{ l.focus.title }}</span>
+              <span class="doc-mark">▤</span>
+            </button>
+          }
+        </div>
+
+        <div class="flow-breadcrumb">
+          <span class="crumb-label">线索</span>
+
+          @for (
+            segment of crumbSegments();
+            track segment.node.id;
+            let i = $index;
+            let last = $last
+          ) {
+            <button
+              type="button"
+              class="crumb"
+              [class.current]="last"
+              (click)="focusCrumb(segment.node.id)"
+            >
+              {{ segment.node.title }}
+            </button>
+            @if (!last) {
+              <span class="crumb-sep" [class.jump]="crumbSegments()[i + 1].jumpFromPrevious">
+                {{ crumbSegments()[i + 1].jumpFromPrevious ? '↷' : '›' }}
+              </span>
+            }
+          }
+
+          @if (siblings().length) {
+            <select class="sibling-select" aria-label="同层岔路" (change)="onSiblingChange($event)">
+              <option value="">同层 {{ siblings().length }} ▾</option>
+              @for (sibling of siblings(); track sibling.id) {
+                <option [value]="sibling.id">{{ sibling.title }}</option>
+              }
+            </select>
+          }
+
+          <button
+            type="button"
+            class="crumb-back"
+            [disabled]="crumbSegments().length < 2"
+            title="返回上一焦点 (Alt+←)"
+            (click)="back()"
+          >
+            ←
+          </button>
+        </div>
+      </section>
+
+      <div class="scrim" [class.show]="docOpen()" (click)="docOpen.set(false)"></div>
+
+      <aside class="doc-panel" [class.open]="docOpen()">
+        @if (docOpen()) {
+          <div class="flow-doc-wrap">
+            <app-document-editor [nodeId]="focusId()" />
+          </div>
+        }
+      </aside>
+    }
+  </main>
+</div>

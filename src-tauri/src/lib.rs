@@ -1,0 +1,36 @@
+mod vault;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(vault::VaultState::default())
+        .invoke_handler(tauri::generate_handler![
+            vault::create_vault,
+            vault::open_vault,
+            vault::close_vault,
+            vault::get_vault,
+            vault::list_nodes,
+            vault::read_node,
+            vault::write_node,
+            vault::read_graph,
+            vault::write_graph,
+            vault::append_journal,
+            vault::read_journal,
+            vault::search_vault,
+            vault::reindex_vault,
+            vault::vault_root,
+        ])
+        .setup(|app| {
+            if cfg!(debug_assertions) {
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
+                )?;
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while building tauri application");
+}

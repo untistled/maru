@@ -1,0 +1,71 @@
+<div class="spike-shell">
+  <header class="spike-topbar">
+    <a class="spike-brand" href="/" aria-label="Maru">
+      <svg class="spike-enso" viewBox="0 0 460 460" aria-hidden="true">
+        <path
+          d="M320 38C190 20 60 115 42 245C25 370 120 435 240 430C360 425 432 330 425 220C420 145 380 80 305 48"
+          vector-effect="non-scaling-stroke"
+        />
+        <circle cx="232" cy="238" r="8" />
+      </svg>
+      <span>Maru</span>
+    </a>
+    <span class="spike-sep">/</span>
+    <span class="spike-title">Editor Spike</span>
+    <span class="spike-note">TipTap 3 · JSON 块文档</span>
+    <a class="spike-back" href="/">← 回到 Flow</a>
+  </header>
+
+  <main class="spike-main">
+    <section class="spike-editor-pane">
+      <div class="spike-paper">
+        <div class="spike-toolbar" role="toolbar" aria-label="编辑器工具">
+          <button type="button" class="spike-btn" title="粗体" (click)="toggleBold()">
+            <strong>B</strong>
+          </button>
+          <button type="button" class="spike-btn" title="斜体" (click)="toggleItalic()">
+            <em>I</em>
+          </button>
+          <button type="button" class="spike-btn" title="行内代码" (click)="toggleCode()">
+            &lt;/&gt;
+          </button>
+          <span class="spike-toolbar-sep"></span>
+          <button type="button" class="spike-btn" (click)="insertBlockRef()">((块引))</button>
+          <button type="button" class="spike-btn" (click)="insertNodeLink()">[[节点]]</button>
+          <span class="spike-toolbar-sep"></span>
+          <button type="button" class="spike-btn" (click)="save()">保存</button>
+          <button type="button" class="spike-btn" (click)="load()">读取</button>
+          <button type="button" class="spike-btn" (click)="reset()">重置</button>
+          <button type="button" class="spike-btn spike-btn-primary" (click)="runSelfTest()">
+            200 块自测
+          </button>
+        </div>
+
+        <div #editorHost class="spike-editor"></div>
+
+        <div class="spike-hint">
+          Enter 新建块 · Tab / Shift+Tab 缩进 · 中文输入法请直接在这里输入
+        </div>
+      </div>
+    </section>
+
+    <aside class="spike-debug">
+      <div class="spike-debug-head">
+        <span>SPIKE / DEBUG</span>
+        <span class="spike-count">{{ blockCount() }} blocks</span>
+      </div>
+
+      <div class="spike-status" role="status">{{ status() }}</div>
+
+      <div class="spike-actions">
+        <button type="button" class="spike-btn" (click)="copyJson()">复制 JSON</button>
+        <button type="button" class="spike-btn" (click)="save()">保存</button>
+        <button type="button" class="spike-btn" (click)="load()">读取</button>
+        <a class="spike-btn spike-btn-link" href="?spike=canvas">Canvas spike</a>
+        <a class="spike-btn spike-btn-link" href="?spike=vault">Vault spike</a>
+      </div>
+
+      <pre class="spike-json">{{ jsonPreview() }}</pre>
+    </aside>
+  </main>
+</div>

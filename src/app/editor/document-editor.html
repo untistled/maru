@@ -1,0 +1,50 @@
+<div class="doc-editor">
+  <div class="doc-editor-head">
+    <input
+      class="doc-editor-title"
+      [value]="titleDraft()"
+      [disabled]="!nodeId"
+      placeholder="未选择节点"
+      aria-label="节点标题"
+      (input)="onTitleInput($event)"
+    />
+    <span class="doc-editor-status">{{ status() }}</span>
+  </div>
+
+  <div class="doc-editor-toolbar">
+    <button
+      type="button"
+      class="doc-editor-btn"
+      [disabled]="!nodeId"
+      title="粗体"
+      (click)="toggleBold()"
+    >
+      <strong>B</strong>
+    </button>
+    <button
+      type="button"
+      class="doc-editor-btn"
+      [disabled]="!nodeId"
+      title="斜体"
+      (click)="toggleItalic()"
+    >
+      <em>I</em>
+    </button>
+    <button
+      type="button"
+      class="doc-editor-btn"
+      [disabled]="!nodeId"
+      title="行内代码"
+      (click)="toggleCode()"
+    >
+      &lt;/&gt;
+    </button>
+    <span class="doc-editor-hint">Enter 新建块 · Tab / Shift+Tab 缩进</span>
+  </div>
+
+  <div #editorHost class="doc-editor-host" [class.hidden]="!nodeId"></div>
+
+  @if (!nodeId) {
+    <div class="doc-editor-empty">从左侧选择一个节点，或新建一个想法。</div>
+  }
+</div>

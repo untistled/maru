@@ -1,0 +1,95 @@
+# Maru 路线图
+
+本文是 `docs/PROJECT-OVERVIEW.md` 的执行版：概览描述目标形态，这里记录当前状态、下一步切片和验收标准。
+
+里程碑沿用 M0–M4（见 README），与概览"四个阶段"的对应关系：
+
+| 概览                    | 里程碑       | 状态      |
+| ----------------------- | ------------ | --------- |
+| 第一阶段 · 地基         | M0           | 已完成    |
+| 第二阶段 · 思考核心     | M1           | 已完成    |
+| 第三阶段 · 全景与知识库 | M2 + M3 前半 | M2 进行中 |
+| 第四阶段 · 迁移与打磨   | M3 后半 + M4 | 未开始    |
+
+## 当前基线
+
+- Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
+- 前端 33 个单测（core 24 + 编辑器 8 + 壳 1），Rust 6 个（含 FTS5 中文）。
+- 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
+- vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（journal、index.sqlite、backups、vault.json）。
+
+## M2 收尾切片
+
+顺序是强制的：A → B → C → D → E。G 可并行，但不要排在 B 之前。
+
+### A · 基线
+
+- 全新 git 历史（不带原型历史）；`strict` + `strictTemplates` 开启。
+- `.mar/` → `.maru/` 全量改名；Rust crate 改名 `maru` / `maru_lib`。
+- `docs/` 与 ADR；CI 三件套（前端、Rust、Tauri debug build）。
+
+**验收**：`bun run build`、`bunx ng test --watch=false`（33 绿）、`cargo test`（6 绿）、`bunx tauri dev` 可开真实 Flow。
+
+### B · 单一写入口
+
+- Rust 用 `apply_ops(ops[])` 取代 `write_node` / `write_graph` / `append_journal` 三个写命令。
+- 一次调用：取写锁 → journal 记 `tx` 并 fsync → 原子落盘 → 记 `tx.commit` → 更新索引 → 返回 summaries + graph。
+- 前端 `VaultService.apply()` 用返回值 patch signal，写入后不再 `refresh()`。
+- 修 watcher：`is_internal` 覆盖 `.tmpXXXXXX` 与 `.maru`；加 `recent_writes` 自写忽略窗口。
+- `manifest_at` 默认不带 journal；`read_journal_tail` 从文件尾部反向读。
+
+**验收**：一次"新建子节点" = 1 次 `apply_ops`、0 次 `manifest_at`；连续输入 30 秒不触发全量重扫；新增 Rust 测试覆盖临时文件过滤与未提交事务。
+
+### C · 合并模式壳
+
+- `WorkbenchStore` 持有 `mode` / `focusId` / `path` / `history` / `docOpen`。
+- Flow 与 Atlas 同时挂载、`display:none` 切换，不再 `window.location.assign`。
+- URL 只作深链，切换用 `history.replaceState`。
+- 前端补 `nodeMap` / `degreeMap` / `childrenByParent`，修掉 Atlas 的 O(n·e)。
+
+**验收**：连切 20 次无重载、线索与 peek 不丢、冷启动深链可用。
+
+### D · 线索持久化
+
+- `ThreadStep` 增加可选 `path`；焦点变化防抖写入 `graph.threads`。
+- `.maru/vault.json` 记录 `lastPlace`，启动时恢复焦点与路径。
+
+**验收**：退出重开停在原节点与原路径，`Alt+←` 可回退；强杀进程后 `lastPlace` 一致。
+
+### E · 引用索引（数据侧）
+
+- 索引库新增 `block_index(block_id, node_id)` 与 `refs(from_node, to_node, block_id)`。
+- `manifest_at` 注入派生 `references` 边（`derived: true`），不写回文件。
+- 重建索引分两趟：先灌 `block_index`，再算 refs。
+
+**验收**：引用块后目标节点不再是孤儿；删除引用后恢复；重开 vault 结果一致。
+
+### G · M2 功能补齐
+
+| 项            | 验收                                              |
+| ------------- | ------------------------------------------------- |
+| 拖拽 / 折叠   | 折叠不丢数据；跨层级拖动后 JSON 结构正确          |
+| 搜索落块      | 命中后展开祖先、滚动到块并高亮                    |
+| Markdown 导出 | 导出再导入结构一致（往返测试）                    |
+| demo 防漂移   | demo vault 满足边端点存在、id 合法、kind 在枚举内 |
+
+## M3
+
+1. **提升为节点**：基于 B 的事务原语一次完成"新 node + 原处 tombstone→链接 + expands 边"，块 ID 不变。
+2. 反向链接面板与引用 picker（E 的 UI 侧）。
+3. journal 快照与崩溃恢复；外部编辑冲突检测。
+4. 命令层 undo 取代 snapshot undo。
+5. Atlas 相机 / 自由布局 / 小地图 / 保存视图。
+6. 线索蒸馏、问题视图、全局快速捕捉、Yjs 同步层、导入。
+
+## M4
+
+打包签名、自动更新、引导、性能与无障碍、reduced motion。
+
+## 不变量
+
+- 文件是真相，索引是派生数据。
+- 只有一个写入入口；派生边（`references`）永不落盘。
+- `node.id === root block.id`；提升块时块 ID 不变。
+- 删除是 tombstone；停泊可恢复。
+- Flow 不出现整理态 UI。

@@ -1,0 +1,72 @@
+<div class="canvas-shell">
+  <header class="canvas-topbar">
+    <a class="canvas-brand" href="/" aria-label="Maru">
+      <svg class="canvas-enso" viewBox="0 0 460 460" aria-hidden="true">
+        <path
+          d="M320 38C190 20 60 115 42 245C25 370 120 435 240 430C360 425 432 330 425 220C420 145 380 80 305 48"
+          vector-effect="non-scaling-stroke"
+        />
+        <circle cx="232" cy="238" r="8" />
+      </svg>
+      <span>Maru</span>
+    </a>
+    <span class="canvas-sep">/</span>
+    <span class="canvas-title">Canvas Spike</span>
+    <span class="canvas-note-top">5,000 nodes · 7,000 edges · Canvas2D</span>
+    <a class="canvas-link" href="?spike=editor">Editor spike</a>
+    <a class="canvas-back" href="/">← 回到 Flow</a>
+  </header>
+
+  <main class="canvas-main">
+    <div class="canvas-stage" #stage>
+      <canvas #canvasHost></canvas>
+      <div class="canvas-overlay" #overlayCard>
+        <span class="canvas-overlay-kind">NODE</span>
+        <span class="canvas-overlay-title" #overlayTitle></span>
+      </div>
+    </div>
+
+    <aside class="canvas-debug">
+      <div class="canvas-debug-head">
+        <span>CANVAS / 5K</span>
+        <span>{{ fps() > 0 ? fps().toFixed(1) + ' FPS' : 'idle' }}</span>
+      </div>
+
+      <div class="canvas-status">{{ benchmark() }}</div>
+      <div class="canvas-diag">{{ diag() }}</div>
+
+      <div class="canvas-stats">
+        <div>
+          <span>nodes</span>
+          <strong>{{ nodeCount() }}</strong>
+        </div>
+        <div>
+          <span>edges</span>
+          <strong>{{ edgeCount() }}</strong>
+        </div>
+        <div>
+          <span>visible nodes / edges</span>
+          <strong>{{ visibleNodes() }} / {{ visibleEdges() }}</strong>
+        </div>
+        <div>
+          <span>draw</span>
+          <strong>{{ drawTime().toFixed(2) }} ms</strong>
+        </div>
+      </div>
+
+      <div class="canvas-actions">
+        <button type="button" class="canvas-btn canvas-btn-primary" (click)="runBenchmark()">
+          跑 5 秒平移
+        </button>
+        <button type="button" class="canvas-btn" (click)="resetCamera()">重置视角</button>
+        <button type="button" class="canvas-btn" (click)="regenerate()">重新生成 5k</button>
+        <button type="button" class="canvas-btn" (click)="toggleLabels()">
+          标签：{{ labels() ? '开' : '关' }}
+        </button>
+      </div>
+
+      <p class="canvas-hint">拖拽平移 · 滚轮缩放 · 点击节点看选中卡</p>
+      <p class="canvas-hint">Tauri 里用 Ctrl+Shift+2 打开本页；Ctrl+Shift+1 打开编辑器 spike。</p>
+    </aside>
+  </main>
+</div>
