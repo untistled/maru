@@ -21,6 +21,7 @@ const NODES_DIR: &str = "nodes";
 const META_DIR: &str = ".maru";
 const META_FILE: &str = ".maru/vault.json";
 const WRITE_IGNORE_WINDOW: Duration = Duration::from_secs(2);
+const MAX_SNAPSHOTS: usize = 7;
 
 static TX_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -780,6 +781,71 @@ pub fn search_blocks_at(root: &Path, query: &str, limit: usize) -> Result<Vec<Bl
     Ok(hits)
 }
 
+fn backups_dir(root: &Path) -> PathBuf {
+    root.join(META_DIR).join("backups")
+}
+
+/// One snapshot per UTC day: graph.json plus every node file. The journal is
+/// not copied because it is an append-only log, not the truth.
+pub fn ensure_daily_snapshot(root: &Path) -> Result<bool, String> {
+    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let target = backups_dir(root).join(&today);
+
+    if target.exists() {
+        return Ok(false);
+    }
+
+    fs::create_dir_all(target.join(NODES_DIR)).map_err(|error| error.to_string())?;
+    fs::copy(graph_path(root), target.join(GRAPH_FILE)).map_err(|error| error.to_string())?;
+
+    let nodes_dir = root.join(NODES_DIR);
+
+    if nodes_dir.exists() {
+        for entry in fs::read_dir(&nodes_dir).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let path = entry.path();
+
+            if path.extension().and_then(|value| value.to_str()) != Some("json") {
+                continue;
+            }
+
+            if let Some(name) = path.file_name() {
+                let _ = fs::copy(&path, target.join(NODES_DIR).join(name));
+            }
+        }
+    }
+
+    prune_snapshots(root);
+    Ok(true)
+}
+
+fn prune_snapshots(root: &Path) {
+    let Ok(entries) = fs::read_dir(backups_dir(root)) else {
+        return;
+    };
+
+    let mut days: Vec<String> = entries
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            if !entry.path().is_dir() {
+                return None;
+            }
+
+            let name = entry.file_name().to_string_lossy().to_string();
+            let bytes = name.as_bytes();
+            let looks_like_day = bytes.len() == 10 && bytes[4] == b'-' && bytes[7] == b'-';
+
+            looks_like_day.then_some(name)
+        })
+        .collect();
+
+    days.sort();
+
+    for day in days.iter().rev().skip(MAX_SNAPSHOTS) {
+        let _ = fs::remove_dir_all(backups_dir(root).join(day));
+    }
+}
+
 pub fn create_vault_at(path: &Path) -> Result<PathBuf, String> {
     fs::create_dir_all(path).map_err(|error| error.to_string())?;
     let root = fs::canonicalize(path).map_err(|error| error.to_string())?;
@@ -821,6 +887,9 @@ pub fn open_vault_at(path: &Path) -> Result<PathBuf, String> {
     }
 
     ensure_vault_dirs(&root)?;
+    if let Err(error) = ensure_daily_snapshot(&root) {
+        log::warn!("Could not snapshot vault: {error}");
+    }
     if let Err(error) = rebuild_index_at(&root) {
         log::warn!("Could not rebuild search index: {error}");
     }
@@ -2145,5 +2214,55 @@ mod tests {
         let long = search_blocks_at(&root, "完美主义", 10).unwrap();
         assert_eq!(long.len(), 2);
         assert!(long.iter().all(|hit| hit.title == "完美主义"));
+    }
+
+    #[test]
+    fn snapshots_once_per_day() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let id = test_id();
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::WriteNode {
+                node: test_node(&id),
+            }],
+            &writes,
+        )
+        .unwrap();
+
+        assert!(ensure_daily_snapshot(&root).unwrap());
+        assert!(!ensure_daily_snapshot(&root).unwrap());
+
+        let entries: Vec<_> = fs::read_dir(backups_dir(&root)).unwrap().collect();
+        assert_eq!(entries.len(), 1);
+
+        let day = entries[0].as_ref().unwrap().path();
+        assert!(day.join(GRAPH_FILE).exists());
+        assert!(day.join(NODES_DIR).join(format!("{id}.json")).exists());
+    }
+
+    #[test]
+    fn keeps_the_newest_seven_snapshots() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+
+        for day in 1..=9 {
+            fs::create_dir_all(backups_dir(&root).join(format!("2026-01-{day:02}"))).unwrap();
+        }
+
+        prune_snapshots(&root);
+
+        let mut days: Vec<String> = fs::read_dir(backups_dir(&root))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+            .collect();
+        days.sort();
+
+        assert_eq!(days.len(), 7);
+        assert_eq!(days.first().unwrap(), "2026-01-03");
+        assert_eq!(days.last().unwrap(), "2026-01-09");
     }
 }

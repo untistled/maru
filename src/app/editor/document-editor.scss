@@ -169,6 +169,36 @@
   font-size: 11px;
 }
 
+.doc-editor-conflict {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--indigo-soft);
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 11px;
+}
+
+.doc-editor-conflict span {
+  flex: 1;
+}
+
+.doc-editor-conflict button {
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--indigo);
+  font: inherit;
+  cursor: pointer;
+}
+
+.doc-editor-conflict button:hover {
+  background: var(--surface);
+}
+
 .doc-editor-host {
   flex: 1;
   min-height: 0;

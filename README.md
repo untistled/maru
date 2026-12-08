@@ -86,7 +86,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Node / graph 序列化与校验。
 - [x] 25 个 core 单测。
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
-- [x] 17 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索）。
+- [x] 19 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
 - [x] core 27 + export 2 + editor 8 + outline 10 + schema 5 + workbench 7 + demo 1 + shell 1 = 61 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
@@ -107,6 +107,8 @@ bunx tauri build --bundles appimage,deb
 - [x] 块提升为节点：块 ID 不变、原处留链接、一次 `apply_ops` 完成。
 - [x] 反向链接：文档底部显示引用它的节点，点击跳转。
 - [x] 块引用 picker：工具栏或输入 `((`，搜索块并插入引用原子。
+- [x] 每日快照：`.maru/backups/YYYY-MM-DD/`，保留 7 天。
+- [x] 外部修改检测：文档在 Maru 外被改时提示"重新载入 / 保留本地"，选择前不自动保存。
 - [x] 块拖拽（整棵子树移动）与折叠（点击圆点 / `Mod-.`），折叠只隐藏、块仍在文档里。
 - [ ] 块引用 picker。
 - [ ] Atlas 自由布局 / 相机平移缩放 / 小地图 / 保存位置。
@@ -207,7 +209,7 @@ bunx tauri dev
 - `Ctrl+K` 结果现在显示标题、块内容 snippet，并标注来自“块”。
 - 结果按节点去重，标题命中优先；当前点击仍跳到节点，块级定位后置。
 - 索引只跟随 Maru 自己的写入；外部手改文件后，重新打开 vault 才会重建。外部编辑冲突提示后续一起处理。
-- 17 个 Rust 测试，包含中文标题、块内容、两字查询回退和空结果。
+- 19 个 Rust 测试，包含中文标题、块内容、两字查询回退和空结果。
 
 ![Flow FTS search](design/screenshots/flow-search.png)
 

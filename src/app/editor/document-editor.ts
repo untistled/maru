@@ -9,6 +9,7 @@ import {
   Output,
   SimpleChanges,
   ViewChild,
+  effect,
   signal,
 } from '@angular/core';
 import { Editor } from '@tiptap/core';
@@ -46,9 +47,11 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   readonly pickerOpen = signal(false);
   readonly pickerQuery = signal('');
   readonly pickerResults = signal<BlockHit[]>([]);
+  readonly externalChange = signal(false);
 
   private editor?: Editor;
   private currentNode: MaruNode | null = null;
+  private lastSavedNode: MaruNode | null = null;
   private suppressUpdate = false;
   private saveTimer: number | null = null;
   private promoting = false;
@@ -57,7 +60,22 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   private pickerTimer: number | null = null;
   private pickerSeq = 0;
 
-  constructor(private readonly vault: VaultService) {}
+  constructor(private readonly vault: VaultService) {
+    effect(() => {
+      const event = this.vault.lastEvent();
+      const id = this.nodeId;
+
+      if (!event || !id) {
+        return;
+      }
+
+      if (!event.paths.some((path) => path.endsWith(`${id}.json`))) {
+        return;
+      }
+
+      void this.checkExternalChange();
+    });
+  }
 
   ngAfterViewInit(): void {
     this.editor = new Editor({
@@ -274,6 +292,43 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     this.closePicker();
   }
 
+  async reloadFromDisk(): Promise<void> {
+    this.externalChange.set(false);
+    this.closePicker();
+
+    if (this.nodeId) {
+      await this.loadNode(this.nodeId);
+    }
+  }
+
+  async keepLocal(): Promise<void> {
+    this.externalChange.set(false);
+    await this.saveNow();
+  }
+
+  private async checkExternalChange(): Promise<void> {
+    const id = this.nodeId;
+
+    if (!id || !this.currentNode) {
+      return;
+    }
+
+    const disk = await this.vault.readNode(id);
+
+    if (!disk || this.nodeId !== id) {
+      return;
+    }
+
+    const baseline = this.lastSavedNode ?? this.currentNode;
+
+    if (stableJson(disk) === stableJson(baseline)) {
+      return;
+    }
+
+    this.externalChange.set(true);
+    this.status.set('文件已在外部更改');
+  }
+
   onTitleInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value;
     this.titleDraft.set(value);
@@ -351,6 +406,7 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
 
   private async loadNode(id: string): Promise<void> {
     this.status.set('载入中…');
+    this.externalChange.set(false);
     const node = await this.vault.readNode(id);
 
     if (!node || this.nodeId !== id) {
@@ -358,6 +414,7 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     }
 
     this.currentNode = node;
+    this.lastSavedNode = node;
     this.titleDraft.set(nodeTitle(node));
     this.suppressUpdate = true;
     this.editor?.commands.setContent(nodeToDoc(node) as never);
@@ -384,9 +441,11 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
 
   private clearNode(): void {
     this.currentNode = null;
+    this.lastSavedNode = null;
     this.titleDraft.set('');
     this.backlinkSeq += 1;
     this.backlinks.set([]);
+    this.externalChange.set(false);
     this.status.set('未选择节点');
     this.suppressUpdate = true;
     this.editor?.commands.setContent({
@@ -421,6 +480,11 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
 
+    if (this.externalChange()) {
+      this.status.set('有外部修改，请先选择');
+      return;
+    }
+
     this.status.set('保存中…');
     const summary = await this.vault.writeNode(node);
 
@@ -429,6 +493,7 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
       return;
     }
 
+    this.lastSavedNode = node;
     this.status.set('已保存');
   }
 
@@ -450,4 +515,17 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     target.classList.add('maru-block-flash');
     window.setTimeout(() => target.classList.remove('maru-block-flash'), 1400);
   }
+}
+
+/** Rust writes JSON with sorted keys; compare values, not key order. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, current: unknown) => {
+    if (current && typeof current === 'object' && !Array.isArray(current)) {
+      return Object.fromEntries(
+        Object.entries(current as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)),
+      );
+    }
+
+    return current;
+  });
 }
