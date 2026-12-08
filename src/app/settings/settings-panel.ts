@@ -1,5 +1,6 @@
 import { Component, effect, inject, signal } from '@angular/core';
 import { VaultService, type SnapshotInfo } from '../services/vault.service';
+import { SyncService } from '../sync/sync.service';
 import { HistoryService } from '../workbench/history.service';
 import { WorkbenchStore } from '../workbench/workbench.store';
 import { SettingsService } from './settings.service';
@@ -12,6 +13,7 @@ import { SettingsService } from './settings.service';
 export class SettingsPanel {
   readonly vault = inject(VaultService);
   readonly settings = inject(SettingsService);
+  readonly sync = inject(SyncService);
 
   private readonly store = inject(WorkbenchStore);
   private readonly commands = inject(HistoryService);
@@ -62,5 +64,38 @@ export class SettingsPanel {
     this.commands.clear();
     this.store.afterVaultChange();
     this.status.set(count ? `已清理 ${count} 个节点` : '没有可清理的节点');
+  }
+
+  async chooseSyncDir(): Promise<void> {
+    if (await this.sync.chooseDir()) {
+      this.status.set('已连接同步文件夹');
+    }
+  }
+
+  async syncNow(): Promise<void> {
+    if (!this.sync.syncDir()) {
+      this.status.set('请先选择同步文件夹');
+      return;
+    }
+
+    await this.sync.syncNow();
+    this.status.set('同步完成');
+  }
+
+  disableSync(): void {
+    this.sync.disable();
+    this.status.set('已停止同步；本地 outbox 会保留');
+  }
+
+  deviceCount(): number {
+    return Object.keys(this.sync.status()?.offsets ?? {}).length;
+  }
+
+  shortId(value: string | undefined | null): string {
+    return value ? `${value.slice(0, 6)}…${value.slice(-4)}` : '—';
+  }
+
+  stamp(value: string | undefined | null): string {
+    return value ? new Date(value).toLocaleString() : '从未';
   }
 }

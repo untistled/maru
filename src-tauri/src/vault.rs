@@ -114,7 +114,7 @@ fn is_recent_write(writes: &Mutex<HashMap<PathBuf, Instant>>, path: &Path) -> bo
         .unwrap_or(false)
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     id.len() == 26 && id.chars().all(|character| CROCKFORD.contains(character))
 }
 
@@ -134,7 +134,7 @@ fn journal_path(root: &Path) -> PathBuf {
     root.join(JOURNAL_FILE)
 }
 
-fn meta_path(root: &Path) -> PathBuf {
+pub(crate) fn meta_path(root: &Path) -> PathBuf {
     root.join(META_FILE)
 }
 
@@ -170,7 +170,7 @@ fn yjs_path(root: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(root.join(META_DIR).join("yjs").join(format!("{name}.bin")))
 }
 
-fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| format!("Path has no parent: {}", path.display()))?;
@@ -194,7 +194,7 @@ fn write_json(path: &Path, value: &Value) -> Result<(), String> {
     atomic_write(path, &bytes)
 }
 
-fn read_json(path: &Path) -> Result<Value, String> {
+pub(crate) fn read_json(path: &Path) -> Result<Value, String> {
     let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
     serde_json::from_str(&text).map_err(|error| error.to_string())
 }
@@ -1177,6 +1177,7 @@ pub fn create_vault_at(path: &Path) -> Result<PathBuf, String> {
     let meta = json!({
       "version": 1,
       "name": name,
+      "vaultId": crate::sync::new_id(),
       "createdAt": chrono::Utc::now().to_rfc3339(),
     });
     write_json(&meta_path(&root), &meta)?;
@@ -1212,6 +1213,29 @@ pub fn recover_open_vault_at(path: &Path) -> Result<(PathBuf, Option<Value>), St
         log::warn!("Could not rebuild search index: {error}");
     }
     Ok((root, recovery))
+}
+
+/// Every node file, including tombstones. Metadata sync needs the deleted ones
+/// so a fresh meta doc does not forget an existing tombstone.
+pub fn list_node_ids_at(root: &Path) -> Result<Vec<String>, String> {
+    let directory = root.join(NODES_DIR);
+
+    if !directory.exists() {
+        return Ok(Vec::new());
+    }
+
+    let mut ids: Vec<String> = fs::read_dir(&directory)
+        .map_err(|error| error.to_string())?
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            let id = path.file_stem()?.to_str()?.to_string();
+            (path.extension().and_then(|value| value.to_str()) == Some("json") && valid_id(&id))
+                .then_some(id)
+        })
+        .collect();
+
+    ids.sort();
+    Ok(ids)
 }
 
 pub fn list_nodes_at(root: &Path) -> Result<Vec<NodeSummary>, String> {
@@ -1874,7 +1898,7 @@ pub fn recover_wal_at(root: &Path) -> Result<Option<Value>, String> {
     })))
 }
 
-fn active_root(state: &State<'_, VaultState>) -> Result<PathBuf, String> {
+pub(crate) fn active_root(state: &State<'_, VaultState>) -> Result<PathBuf, String> {
     let guard = state
         .root
         .lock()
@@ -2068,6 +2092,12 @@ pub fn get_vault(state: State<'_, VaultState>) -> Result<Option<VaultManifest>, 
 pub fn list_nodes(state: State<'_, VaultState>) -> Result<Vec<NodeSummary>, String> {
     let root = active_root(&state)?;
     list_nodes_at(&root)
+}
+
+#[tauri::command]
+pub fn list_node_ids(state: State<'_, VaultState>) -> Result<Vec<String>, String> {
+    let root = active_root(&state)?;
+    list_node_ids_at(&root)
 }
 
 #[tauri::command]
@@ -3052,6 +3082,7 @@ mod tests {
         assert_eq!(result.removed, vec![id.clone()]);
         assert!(manifest_at(&root).unwrap().nodes.is_empty());
         assert!(search_index_at(&root, "Hello", 10).unwrap().is_empty());
+        assert_eq!(list_node_ids_at(&root).unwrap(), vec![id.clone()]);
 
         let file = read_json(&node_path(&root, &id).unwrap()).unwrap();
         assert!(file["deletedAt"].is_string());

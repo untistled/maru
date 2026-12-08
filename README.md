@@ -7,7 +7,7 @@ Maru 想解决的不是“怎么画一张更漂亮的思维导图”，而是：
 - **Flow**：聚焦当前思考点，只显示直接邻居；用线索、停泊和原地展开保持心流。
 - **Atlas**：全景、检索、整理和知识库操作；所有“整理态”的功能都留在这里，不侵入 Flow。
 
-当前仓库是 **M0 已完成 + M1 功能闭合 + M2 进行中**：默认入口是真实 Flow（Tauri 里用 vault 数据），顶部可切到真实 Atlas；静态视觉壳保留在 `?mockup=1`。M1 的 core domain、vault repository、真实 TipTap 编辑器、Flow/线索/停泊/历史都已落地；M2 的 Atlas 第一版和 SQLite FTS5 搜索已接。
+当前仓库是 **M0–M3 已完成、M4 进行中**：默认入口是真实 Flow（Tauri 里用 vault 数据），顶部可切到真实 Atlas；静态视觉壳保留在 `?mockup=1`。M1 的 core domain、vault repository、真实 TipTap 编辑器、Flow/线索/停泊/历史都已落地；M2 的 Atlas 第一版和 SQLite FTS5 搜索、M3 的导入/提升/撤销/快照、M4 的 Y.Doc 文本真相与 A1 文件同步都已接。
 
 ## 预览
 
@@ -86,9 +86,9 @@ bunx tauri build --bundles appimage,deb
 - [x] Node / graph 序列化与校验。
 - [x] 25 个 core 单测。
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
-- [x] 30 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写）。
+- [x] 37 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移与设备迁移）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
-- [x] core 27 + import 6 + base64 1 + yjs 3 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + demo 1 + shell 1 = 88 个前端单测。
+- [x] core 27 + import 6 + base64 1 + yjs 5 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + sync 8 + demo 1 + shell 1 = 98 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
 - [x] 线索 breadcrumb + 同层岔路下拉 + 返回。
 - [x] 关联节点创建（`relates` / `opposes` / `answers` / `cites`）。
@@ -120,9 +120,11 @@ bunx tauri build --bundles appimage,deb
 - [x] 全局快速捕捉：`Ctrl+Shift+N`，创建一个孤立想法并聚焦。
 - [x] 线索沉淀：把当前线索总结成一句话，显示在线索栏。
 - [x] 设置面板：快照列表与恢复、立即备份、清理 tombstone。
-- [x] 外部编辑冲突提示：重新载入 / 保留本地。
+- [x] 外部编辑处理：JSON 成为投影后不再做冲突检测；外部内容统一走导入。
 - [x] WAL 事务重放：每次写入先落 `.maru/journal/wal.jsonl`（含全文），打开 vault 时重放未提交事务并提示。
 - [x] 文本 Y.Doc 化：编辑器绑定 Y.Doc，`.bin` 原子持久化，JSON 变投影；快照/恢复包含 `.bin`。
+- [x] 元数据 Y.Doc：边、状态、位置、标签、标题、墓碑进入 `.maru/yjs/meta.bin`，按字段 LWW + 边 OR-Set 收敛。
+- [x] A1 文件同步：`.maru/sync` outbox + `<syncDir>/<vaultId>/updates/<deviceId>.log`，5 秒轮询、偏移 ack、设置面板诊断。
 - [ ] App settings / 单篇历史 / 应用内快照恢复。
 - [x] 命令层撤销：新建 / 停泊 / 提升 / 恢复可 `Ctrl+Z` / `Ctrl+Shift+Z`（编辑器内仍用 TipTap 撤销）。
 - [x] 节点 tombstone：删除保留文件，manifest / 搜索 / 视图统一过滤。
@@ -136,7 +138,7 @@ bunx tauri dev
 ```
 
 - 打开/创建 vault、新建想法、改标题、重新读取、复制 JSON。
-- 目录结构：`nodes/*.json` + `graph.json` + `.maru/journal/ops.jsonl`（事务全文另存 `wal.jsonl`，提交后清空）。
+- 目录结构：`nodes/*.json` + `graph.json` + `.maru/`（`yjs/` 文本与 meta 文档、`sync/` outbox、`journal/ops.jsonl`；事务全文另存 `wal.jsonl`，提交后清空）。
 - watcher 事件会显示在 sidebar 底部，并触发 manifest 刷新。
 - 浏览器里会提示“需要 Tauri”，按钮禁用；真实读写只在 Tauri 窗口里工作。
 
@@ -153,7 +155,7 @@ Vault spike 的 Editor tab 现在就是真实 TipTap 编辑器：
 - 块被删除时不是硬删，而是写 `deletedAt` tombstone。
 - `inline` 保存 TipTap inline JSON（marks / block refs / node links）；`content` 保存纯文本，供搜索。
 - 切换 Editor → JSON 前会先 flush 保存。
-- 8 个 Node↔doc 转换测试 + 1 个编辑器装配测试；前端总计 88 tests。
+- 8 个 Node↔doc 转换测试 + 1 个编辑器装配测试；前端总计 98 tests。
 
 ## M1 真实 Flow
 
@@ -218,8 +220,8 @@ bunx tauri dev
 - 中文用 `tokenize = 'trigram'`：3 字及以上走 FTS `MATCH`；两字查询（如“完美”）自动回退到 `LIKE`，避免 trigram 无法匹配。
 - `Ctrl+K` 结果现在显示标题、块内容 snippet，并标注来自“块”。
 - 结果按节点去重，标题命中优先；当前点击仍跳到节点，块级定位后置。
-- 索引只跟随 Maru 自己的写入；外部手改文件后，重新打开 vault 才会重建。外部编辑冲突提示后续一起处理。
-- 30 个 Rust 测试，包含中文标题、块内容、两字查询回退和空结果。
+- 索引只跟随 Maru 自己的写入；外部手改投影文件后，重新打开 vault 才会重建；外部内容入口是导入。
+- 37 个 Rust 测试，包含中文标题、块内容、两字查询回退、空结果和同步 outbox/偏移与设备迁移。
 
 ![Flow FTS search](design/screenshots/flow-search.png)
 
@@ -229,7 +231,7 @@ bunx tauri dev
 - **Tauri 2**：离线桌面壳，Rust 侧后续接文件、索引和导出。
 - **Bun 1.4**：包管理器与脚本运行器；目前 `ng serve` / `ng build` / Vitest 都正常。
 - **TipTap（ProseMirror）**：M0 spike 已接入；M1 接真实块外壳、持久化和 Document peek。
-- **Yjs**：文本真相已迁到每个 Node 的 Y.Doc（`.maru/yjs/`），`nodes/*.json` 是投影；A1 文件同步进行中。
+- **Yjs**：每个 Node 一个文本 Y.Doc，元数据在 `meta` Y.Doc（`.maru/yjs/`）；JSON 是投影；A1 文件同步（outbox + 每设备追加日志）已接入。
 - **SQLite FTS5**：搜索索引位于 `.maru/index.sqlite`；中文使用 trigram，两字查询回退 LIKE。
 
 ## 快速开始
@@ -289,9 +291,9 @@ docs/                     产品概览、路线图与 ADR
 ## 已锁定的设计决策
 
 - **Node = 一棵块树的根**：根块是标题，子块是文档；把块提升为 Node 时 ID 不变，已有块引用不断。
-- **v1 实时格式**：每个 Node 一个 JSON 块文档 + append-only journal；Markdown 做导入导出。
+- **v1 实时格式**：每个 Node 的文本在 Y.Doc，元数据在 `meta` Y.Doc；JSON 是搜索/导出用的投影；Markdown 做导入导出。
 - **编辑器**：TipTap/ProseMirror 做内核，Maru 自写块外壳（拖拽、折叠、缩进线、块引用、提升）。
-- **Yjs**：每个 Node 一个 Y.Doc；JSON 是投影；同步层按 A1 推进。
+- **Yjs**：每个 Node 一个文本 Y.Doc + 一个共享 `meta` Y.Doc；JSON 是投影；A1 文件同步已接入。
 - **视觉**：墨纸 · 円。暖纸、墨色、发丝线、衬线阅读字体、enso 焦点环、线索珠链、水彩聚类、页边反向链接。
 - **主题**：Paper（默认，暖白）/ Ink（暖炭暗色）；不用纯白纯黑，不高饱和。
 
@@ -303,7 +305,7 @@ docs/                     产品概览、路线图与 ADR
 | M1   | Node/Block 数据层、Flow、TipTap 块编辑器 v1、journal/撤销/自动保存                   |
 | M2   | Atlas（第一版已完成）+ FTS5 搜索（已完成）、自由布局、块引用/反向链接、Markdown 导出 |
 | M3   | 线索蒸馏、问题视图、全局快速捕捉、导入（均已完成）                                   |
-| M4   | Yjs 同步层、设置与备份、清理、引导、性能、更新、签名、发布                           |
+| M4   | Yjs 同步层（P0/P1 已完成）、设置与备份、清理、引导、性能、更新、签名、发布           |
 
 ## M0 已知限制
 

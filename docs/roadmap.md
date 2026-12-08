@@ -8,15 +8,15 @@
 | ----------------------- | ------------ | --------- |
 | 第一阶段 · 地基         | M0           | 已完成    |
 | 第二阶段 · 思考核心     | M1           | 已完成    |
-| 第三阶段 · 全景与知识库 | M2 + M3 前半 | M2 进行中 |
-| 第四阶段 · 迁移与打磨   | M3 后半 + M4 | 未开始    |
+| 第三阶段 · 全景与知识库 | M2 + M3 前半 | 已完成    |
+| 第四阶段 · 迁移与打磨   | M3 后半 + M4 | M4 进行中 |
 
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 88 个单测（core 27 + import 6 + base64 1 + yjs 3 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + demo 1 + 壳 1），Rust 30 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写）。
+- 前端 98 个单测（core 27 + import 6 + base64 1 + yjs 5 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + sync 8 + demo 1 + 壳 1），Rust 37 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移与设备迁移）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
-- vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（journal、index.sqlite、backups、vault.json）。
+- vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（yjs、sync、journal、index.sqlite、backups、vault.json）。
 
 ## M2 收尾切片
 
@@ -77,15 +77,18 @@
 
 1. **提升为节点**（已完成）：一次 `apply_ops` 完成"写新 node + 源节点移除子树并留链接 + expands 边"，块 ID 不变。
 2. 反向链接面板与引用 picker（已完成）。
-3. journal 快照与崩溃恢复（已完成）：每日快照、WAL 事务重放、外部编辑冲突检测。
+3. journal 快照与崩溃恢复（已完成）：每日快照、WAL 事务重放；JSON 成为投影后不再做外部编辑冲突检测。
 4. 命令层 undo 取代 snapshot undo（已完成，新建/停泊/提升/恢复可撤销）。
 5. Atlas 相机、位置记忆、自由布局、小地图、具名保存视图（均已完成）。
 6. 线索沉淀、问题视图（Atlas 问题镜头）、全局快速捕捉、Markdown / JSON 导入（均已完成）。
 
 ## M4
 
-1. **Yjs 同步层**：P0 文本 Y.Doc 化已完成；A1 文件传输与元数据 CRDT 待做。
-2. 设置与备份（已完成）：快照列表 / 恢复、立即备份、tombstone 清理。
+1. **Yjs 同步层**：
+   - P0（已完成）：每个 Node 一个文本 Y.Doc，JSON 变投影。
+   - P1（已完成）：`meta` Y.Doc（边/状态/位置/标签/标题/墓碑）、本地 outbox、`<syncDir>/<vaultId>/updates/<deviceId>.log`、5 秒轮询、增量投影、双设备收敛测试。
+   - P2（待做）：outbox/日志压缩与 checkpoint、附件 blob、并发提升语义、时钟偏差处理、恢复后 outbox 重置。
+2. 设置与备份（已完成）：快照列表 / 恢复、立即备份、tombstone 清理；同步诊断已接入设置面板。
 3. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
 
 ## 不变量

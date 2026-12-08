@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { appendBlock, createNode } from '../core/block-tree';
 import type { NodeStatus } from '../core/types';
@@ -34,6 +35,10 @@ describe('DocumentEditor', () => {
       writeNode,
       backlinks: vi.fn(async () => []),
       apply: vi.fn(async () => null),
+      remoteDocUpdate: signal(null),
+      metaChanged: signal(0),
+      publishYjsUpdate: vi.fn(async () => undefined),
+      publishYjsSnapshot: vi.fn(async () => undefined),
     };
 
     TestBed.configureTestingModule({

@@ -1,3 +1,4 @@
+mod sync;
 mod vault;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -12,6 +13,7 @@ pub fn run() {
             vault::close_vault,
             vault::get_vault,
             vault::list_nodes,
+            vault::list_node_ids,
             vault::read_node,
             vault::apply_ops,
             vault::read_graph,
@@ -29,6 +31,12 @@ pub fn run() {
             vault::read_text_file,
             vault::read_yjs,
             vault::write_yjs,
+            sync::sync_identity,
+            sync::sync_append,
+            sync::sync_push,
+            sync::sync_pull,
+            sync::sync_ack,
+            sync::sync_status,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

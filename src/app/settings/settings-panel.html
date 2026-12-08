@@ -54,6 +54,57 @@
     </div>
 
     <div class="settings-section">
+      <div class="settings-section-head">
+        <h3>同步</h3>
+        @if (sync.syncDir()) {
+          <button type="button" class="settings-link" (click)="syncNow()">立即同步</button>
+        }
+      </div>
+
+      @if (!sync.syncDir()) {
+        <p class="settings-empty">
+          选择你已有的同步文件夹（Dropbox / iCloud / Syncthing 等，建议放在 vault 之外）。Maru
+          只写追加日志，不接管文件夹里的其他内容。
+        </p>
+        <button type="button" class="settings-link" (click)="chooseSyncDir()">
+          选择同步文件夹
+        </button>
+      } @else {
+        <p class="settings-empty sync-path">{{ sync.syncDir() }}</p>
+        <ul class="settings-list">
+          <li>
+            <span class="settings-date">本设备</span>
+            <span class="settings-count">{{ shortId(sync.identity()?.deviceId) }}</span>
+          </li>
+          <li>
+            <span class="settings-date">待推送</span>
+            <span class="settings-count">{{ sync.status()?.pending ?? 0 }} 条</span>
+          </li>
+          <li>
+            <span class="settings-date">其他设备</span>
+            <span class="settings-count">{{ deviceCount() }} 台</span>
+          </li>
+          <li>
+            <span class="settings-date">上次推送</span>
+            <span class="settings-count">{{ stamp(sync.status()?.lastPushAt) }}</span>
+          </li>
+          <li>
+            <span class="settings-date">上次拉取</span>
+            <span class="settings-count">{{ stamp(sync.status()?.lastPullAt) }}</span>
+          </li>
+        </ul>
+        <div class="settings-row">
+          <button type="button" class="settings-link" (click)="chooseSyncDir()">更换文件夹</button>
+          <button type="button" class="settings-link" (click)="disableSync()">停止同步</button>
+        </div>
+      }
+
+      @if (sync.lastError(); as error) {
+        <p class="settings-error">{{ error }}</p>
+      }
+    </div>
+
+    <div class="settings-section">
       <h3>维护</h3>
       <div class="settings-row">
         <div>

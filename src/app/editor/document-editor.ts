@@ -9,6 +9,7 @@ import {
   Output,
   SimpleChanges,
   ViewChild,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -28,6 +29,9 @@ import { createMaruEditorExtensions } from './block-schema';
 import { docToNode, type TiptapDoc } from './node-doc';
 import { isEmptyYDoc, seedYDoc, yDocFromNode } from './yjs-node';
 
+/** Updates applied from another device must never re-enter the outbox. */
+const SYNC_ORIGIN = 'sync-remote';
+
 @Component({
   selector: 'app-document-editor',
   imports: [],
@@ -46,6 +50,9 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('pickerInput')
   private pickerInput?: ElementRef<HTMLInputElement>;
 
+  @ViewChild('titleInput')
+  private titleInput?: ElementRef<HTMLInputElement>;
+
   readonly status = signal('未选择节点');
   readonly titleDraft = signal('');
   readonly backlinks = signal<Backlink[]>([]);
@@ -55,7 +62,8 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
 
   private editor?: Editor;
   private ydoc?: Y.Doc;
-  private yjsListener?: () => void;
+  private yjsListener?: (update: Uint8Array, origin: unknown) => void;
+  private pendingSync: Uint8Array[] = [];
   private readonly commands = inject(HistoryService);
   private currentNode: MaruNode | null = null;
   private viewReady = false;
@@ -67,7 +75,68 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   private pickerTimer: number | null = null;
   private pickerSeq = 0;
 
-  constructor(private readonly vault: VaultService) {}
+  constructor(private readonly vault: VaultService) {
+    effect(() => {
+      const event = this.vault.remoteDocUpdate();
+
+      if (!event || event.name !== this.nodeId || !this.viewReady) {
+        return;
+      }
+
+      if (event.kind === 'snapshot') {
+        void this.reloadRemote();
+        return;
+      }
+
+      if (this.ydoc) {
+        Y.applyUpdate(this.ydoc, event.update, SYNC_ORIGIN);
+      }
+    });
+
+    // Metadata can arrive while the document is open. Refresh the header only
+    // when the person is not currently editing the title.
+    effect(() => {
+      this.vault.metaChanged();
+      const id = this.nodeId;
+      const current = this.currentNode;
+
+      if (!id || !current || !this.viewReady || !this.titleInput) {
+        return;
+      }
+
+      if (document.activeElement === this.titleInput.nativeElement) {
+        return;
+      }
+
+      if (this.titleDraft() !== nodeTitle(current)) {
+        return;
+      }
+
+      void this.vault.readNode(id).then((node) => {
+        if (!node || this.nodeId !== id || !this.currentNode) {
+          return;
+        }
+
+        const title = nodeTitle(node);
+        const next = setNodeTitle(this.currentNode, title);
+        const refreshed: MaruNode = {
+          ...next,
+          kind: node.kind,
+          status: node.status,
+          tags: [...node.tags],
+        };
+
+        if (node.deletedAt) {
+          refreshed.deletedAt = node.deletedAt;
+        } else {
+          delete refreshed.deletedAt;
+        }
+
+        this.currentNode = refreshed;
+        this.titleDraft.set(title);
+      });
+    });
+  }
 
   ngAfterViewInit(): void {
     this.viewReady = true;
@@ -199,6 +268,8 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
 
     await this.vault.writeYjs(promoted.id, promotedDoc.bytes);
     await this.vault.writeYjs(source.id, sourceDoc.bytes);
+    await this.vault.publishYjsSnapshot(promoted.id, promotedDoc.bytes);
+    await this.vault.publishYjsSnapshot(source.id, sourceDoc.bytes);
 
     this.commands.record(
       '提升块',
@@ -360,6 +431,28 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     }
   }
 
+  /** A snapshot replaced the doc (promotion/undo); rebind from the new `.bin`. */
+  private async reloadRemote(): Promise<void> {
+    const id = this.nodeId;
+
+    if (!id) {
+      return;
+    }
+
+    if (this.saveTimer !== null) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+
+    // The snapshot already replaced `.bin`; flushing the old doc here would
+    // write it straight back over the incoming state.
+    this.destroyEditor();
+
+    if (this.nodeId === id) {
+      await this.loadNode(id);
+    }
+  }
+
   private async loadNode(id: string): Promise<void> {
     const seq = ++this.loadSeq;
     this.status.set('载入中…');
@@ -397,6 +490,9 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     this.scheduleSave();
 
     if (seeded) {
+      // New nodes and P0 migrations already publish their seed snapshot from
+      // VaultService. Doing it here could overwrite a remote snapshot with a
+      // text-less skeleton while a joiner is still catching up.
       void this.saveNow();
     }
 
@@ -407,8 +503,15 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
 
   private bindEditor(doc: Y.Doc): void {
     this.destroyEditor();
+    this.pendingSync = [];
     this.ydoc = doc;
-    this.yjsListener = () => this.scheduleSave();
+    this.yjsListener = (update, origin) => {
+      if (origin !== SYNC_ORIGIN) {
+        this.pendingSync.push(update);
+      }
+
+      this.scheduleSave();
+    };
     doc.on('update', this.yjsListener);
     this.editorHost.nativeElement.innerHTML = '';
 
@@ -490,6 +593,14 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
     if (!savedDoc) {
       this.status.set('保存失败');
       return;
+    }
+
+    // Publish only after the matching `.bin` is durable, so a crash can never
+    // leave a device with an outbox entry its own text truth never saw.
+    if (this.pendingSync.length > 0 && this.ydoc === doc) {
+      const update = Y.mergeUpdates(this.pendingSync);
+      this.pendingSync = [];
+      await this.vault.publishYjsUpdate(id, update);
     }
 
     const projected = docToNode(node, json, nowIso(), this.titleDraft());

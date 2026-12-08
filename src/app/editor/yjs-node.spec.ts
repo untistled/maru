@@ -26,6 +26,21 @@ describe('yjs node docs', () => {
     doc.destroy();
   });
 
+  it('seeds identical docs from the same node deterministically', () => {
+    const a = yDocFromNode(sample());
+    const b = yDocFromNode(sample());
+
+    expect(Array.from(Y.encodeStateVector(a))).toEqual(Array.from(Y.encodeStateVector(b)));
+    expect(a.clientID).not.toBe(b.clientID);
+
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+
+    expect((yDocToDoc(a).content ?? []).length).toBe(2);
+
+    a.destroy();
+    b.destroy();
+  });
+
   it('seeds an empty document only', () => {
     const doc = new Y.Doc();
     seedYDoc(doc, sample());
@@ -34,6 +49,40 @@ describe('yjs node docs', () => {
     expect((yDocToDoc(doc).content ?? []).length).toBe(2);
 
     doc.destroy();
+  });
+
+  it('merges concurrent edits without duplicating independent seeds', () => {
+    const a = new Y.Doc();
+    const b = new Y.Doc();
+    seedYDoc(a, sample());
+    seedYDoc(b, sample());
+
+    const editorA = new Editor({
+      element: document.createElement('div'),
+      extensions: [...createMaruEditorExtensions(), Collaboration.configure({ document: a })],
+    });
+    const editorB = new Editor({
+      element: document.createElement('div'),
+      extensions: [...createMaruEditorExtensions(), Collaboration.configure({ document: b })],
+    });
+
+    editorA.commands.insertContentAt(1, { type: 'text', text: 'A' });
+    editorB.commands.insertContentAt(1, { type: 'text', text: 'B' });
+
+    Y.applyUpdate(a, Y.encodeStateAsUpdate(b));
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+
+    expect(editorA.getText()).toContain('A');
+    expect(editorA.getText()).toContain('B');
+    expect(editorB.getText()).toContain('A');
+    expect(editorB.getText()).toContain('B');
+    expect((yDocToDoc(a).content ?? []).length).toBe(2);
+    expect((yDocToDoc(b).content ?? []).length).toBe(2);
+
+    editorB.destroy();
+    editorA.destroy();
+    a.destroy();
+    b.destroy();
   });
 
   it('binds an editor to the Y.Doc and projects edits back through a new doc', () => {

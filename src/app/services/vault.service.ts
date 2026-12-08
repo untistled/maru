@@ -2,9 +2,11 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { createNode, nodeTitle } from '../core/block-tree';
+import * as Y from 'yjs';
+import { createNode, nodeTitle, rootBlockOf, setNodeTitle } from '../core/block-tree';
 import { bytesToBase64, base64ToBytes } from '../core/base64';
 import { nodeToMarkdown } from '../core/export';
+import { nowIso } from '../core/ids';
 import { fromNodeFile, toNodeFile } from '../core/serialization';
 import type { JournalEntry } from '../core/journal';
 import type {
@@ -18,6 +20,31 @@ import type {
   SavedView,
   Thread,
 } from '../core/types';
+import { docToNode } from '../editor/node-doc';
+import { yDocFromNode, yDocToDoc } from '../editor/yjs-node';
+import {
+  META_DOC,
+  META_REMOTE_ORIGIN,
+  META_SEED_ORIGIN,
+  createMetaDoc,
+  diffMeta,
+  isMetaDocEmpty,
+  nodeFields,
+  readMeta,
+  seedMetaDoc,
+  writeEdge,
+  writeNodeFields,
+  writePosition,
+  type MetaDiff,
+  type MetaNode,
+  type MetaSnapshot,
+  type NodeFields,
+} from '../sync/meta-doc';
+import {
+  SyncTransport,
+  type SyncEntryKind,
+  type SyncJournalEntry,
+} from '../sync/sync-transport.service';
 
 export interface NodeSummary {
   id: string;
@@ -103,14 +130,31 @@ export interface SnapshotInfo {
   nodes: number;
 }
 
+export interface RemoteDocUpdate {
+  name: string;
+  kind: SyncEntryKind;
+  update: Uint8Array;
+}
+
+const EMPTY_GRAPH: GraphFile = {
+  version: 1,
+  nodes: {},
+  edges: [],
+  views: [],
+  threads: [],
+};
+
 @Injectable({ providedIn: 'root' })
 export class VaultService {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly transport = inject(SyncTransport);
 
   readonly manifest = signal<VaultManifest | null>(null);
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly lastEvent = signal<VaultChangedEvent | null>(null);
+  readonly remoteDocUpdate = signal<RemoteDocUpdate | null>(null);
+  readonly metaChanged = signal(0);
 
   readonly root = computed(() => this.manifest()?.root ?? null);
   readonly nodes = computed(() => this.manifest()?.nodes ?? []);
@@ -120,6 +164,11 @@ export class VaultService {
 
   private unlisten: UnlistenFn | null = null;
   private refreshTimer: number | null = null;
+  private metaDoc: Y.Doc | null = null;
+  private metaLoad: Promise<Y.Doc | null> | null = null;
+  private metaPersistTimer: number | null = null;
+  private nodeDocs = new Set<string>();
+  private nodeLocks = new Map<string, Promise<void>>();
 
   constructor() {
     if (this.isTauri) {
@@ -131,6 +180,10 @@ export class VaultService {
       if (this.refreshTimer !== null) {
         window.clearTimeout(this.refreshTimer);
       }
+      if (this.metaPersistTimer !== null) {
+        window.clearTimeout(this.metaPersistTimer);
+      }
+      this.resetMetaDoc();
     });
   }
 
@@ -147,6 +200,9 @@ export class VaultService {
     const manifest = await this.run(() => invoke<VaultManifest | null>('get_vault'));
 
     if (manifest !== null) {
+      if (this.manifest()?.root !== manifest.root) {
+        this.resetMetaDoc();
+      }
       this.manifest.set(manifest);
     }
   }
@@ -169,6 +225,7 @@ export class VaultService {
     const manifest = await this.run(() => invoke<VaultManifest>('open_vault', { path: selected }));
 
     if (manifest) {
+      this.resetMetaDoc();
       this.manifest.set(manifest);
     }
   }
@@ -193,6 +250,7 @@ export class VaultService {
     );
 
     if (manifest) {
+      this.resetMetaDoc();
       this.manifest.set(manifest);
     }
   }
@@ -203,7 +261,17 @@ export class VaultService {
     }
 
     await this.runVoid(() => invoke<void>('close_vault'));
+    this.resetMetaDoc();
     this.manifest.set(null);
+  }
+
+  async listNodeIds(): Promise<string[]> {
+    if (!this.isTauri) {
+      return this.nodes().map((node) => node.id);
+    }
+
+    const ids = await this.run(() => invoke<string[]>('list_node_ids'));
+    return ids ?? this.nodes().map((node) => node.id);
   }
 
   async readNode(id: string): Promise<MaruNode | null> {
@@ -226,18 +294,132 @@ export class VaultService {
   }
 
   /**
-   * The single write entry point. Patches the in-memory manifest with what the
-   * backend returns; it must never trigger a full `get_vault` rescan.
+   * The single write entry point. Metadata ops are also folded into the meta
+   * Y.Doc first; Rust still performs the JSON projection through `apply_ops`
+   * so search, backlinks and the WAL keep working unchanged.
    */
   async apply(ops: VaultOp[], label = 'apply'): Promise<ApplyResult | null> {
     if (!this.isTauri) {
       return null;
     }
 
-    const result = await this.run(() => invoke<ApplyResult>('apply_ops', { ops, label }));
+    const meta = await this.ensureMetaDoc();
+    const at = nowIso();
+    const deviceId = this.transport.identity()?.deviceId ?? 'local-device';
+    const prepared: VaultOp[] = [];
+    const snapshots: { name: string; data: string }[] = [];
+    let metaChanged = false;
+
+    for (const op of ops) {
+      switch (op.op) {
+        case 'writeNode': {
+          let node = op.node as MaruNode;
+
+          if (meta) {
+            const previous = readMeta(meta).nodes.get(node.id);
+            const fields = nodeFields(node);
+            const changed: NodeFields = {};
+
+            if (!previous) {
+              Object.assign(changed, fields);
+            } else if (previous.title !== fields.title) {
+              // Status/tags/kind/tombstone are owned by their dedicated ops.
+              // A stale editor projection must not write them back after a
+              // remote change; only the title is edited through writeNode.
+              changed.title = fields.title;
+            }
+
+            if (Object.keys(changed).length > 0) {
+              writeNodeFields(meta, deviceId, node.id, changed, at);
+              metaChanged = true;
+            }
+
+            node = mergeMetaIntoNode(node, readMeta(meta).nodes.get(node.id));
+          }
+
+          await this.ensureNodeDoc(node);
+          prepared.push({ op: 'writeNode', node: toNodeFile(node) });
+          break;
+        }
+        case 'addEdge':
+          if (meta) {
+            writeEdge(meta, deviceId, op.edge, true, at);
+            metaChanged = true;
+          }
+          prepared.push(op);
+          break;
+        case 'removeEdge': {
+          if (meta) {
+            const edge = readMeta(meta).edges.get(op.id) ?? this.edgeFromGraph(op.id);
+
+            if (edge) {
+              writeEdge(meta, deviceId, edge, false, at);
+              metaChanged = true;
+            }
+          }
+          prepared.push(op);
+          break;
+        }
+        case 'setNodeStatus':
+          if (meta) {
+            writeNodeFields(meta, deviceId, op.id, { status: op.status }, at);
+            metaChanged = true;
+          }
+          prepared.push(op);
+          break;
+        case 'setNodePosition':
+          if (meta) {
+            writePosition(meta, deviceId, op.id, op.position, at);
+            metaChanged = true;
+          }
+          prepared.push(op);
+          break;
+        case 'clearNodePositions':
+          if (meta) {
+            for (const id of readMeta(meta).positions.keys()) {
+              writePosition(meta, deviceId, id, null, at);
+            }
+            metaChanged = true;
+          }
+          prepared.push(op);
+          break;
+        case 'deleteNode':
+          if (meta) {
+            writeNodeFields(meta, deviceId, op.id, { deletedAt: at }, at);
+            metaChanged = true;
+          }
+          prepared.push(op);
+          break;
+        case 'restoreNode':
+          if (meta) {
+            writeNodeFields(meta, deviceId, op.id, { deletedAt: null }, at);
+            metaChanged = true;
+          }
+          prepared.push(op);
+          break;
+        case 'writeYjs':
+          prepared.push(op);
+
+          if (op.name !== META_DOC) {
+            snapshots.push({ name: op.name, data: op.data });
+          }
+          break;
+        default:
+          prepared.push(op);
+          break;
+      }
+    }
+
+    if (metaChanged) {
+      await this.persistMetaNow();
+    }
+
+    const result = await this.applyRaw(prepared, label);
 
     if (result) {
-      this.patch(result);
+      for (const snapshot of snapshots) {
+        await this.publishYjsSnapshot(snapshot.name, base64ToBytes(snapshot.data));
+      }
     }
 
     return result;
@@ -301,7 +483,15 @@ export class VaultService {
       return false;
     }
 
-    return this.runVoid(() => invoke<void>('write_yjs', { name, data: bytesToBase64(data) }));
+    const ok = await this.runVoid(() =>
+      invoke<void>('write_yjs', { name, data: bytesToBase64(data) }),
+    );
+
+    if (ok && name !== META_DOC) {
+      this.nodeDocs.add(name);
+    }
+
+    return ok;
   }
 
   async listSnapshots(): Promise<SnapshotInfo[]> {
@@ -328,6 +518,7 @@ export class VaultService {
     const ok = await this.runVoid(() => invoke<void>('restore_snapshot', { date }));
 
     if (ok) {
+      this.resetMetaDoc();
       await this.refresh();
     }
 
@@ -342,6 +533,10 @@ export class VaultService {
     const count = await this.run(() => invoke<number>('purge_deleted', { olderThanDays }));
 
     if (count !== null) {
+      // The meta doc is truth; drop it so it re-seeds from the purged
+      // projection instead of resurrecting removed tombstones.
+      await this.writeYjs(META_DOC, new Uint8Array());
+      this.resetMetaDoc();
       await this.refresh();
     }
 
@@ -403,6 +598,463 @@ export class VaultService {
 
     const hits = await this.run(() => invoke<BlockHit[]>('search_blocks', { query, limit }));
     return hits ?? [];
+  }
+
+  /**
+   * Called once after a vault becomes visible: load or seed the meta doc,
+   * reconcile its projection, and make sure every node has a `.bin` and an
+   * outbox entry so a second device can bootstrap.
+   */
+  async prepareSync(): Promise<void> {
+    if (!this.isTauri) {
+      return;
+    }
+
+    const meta = await this.ensureMetaDoc();
+
+    if (!meta) {
+      return;
+    }
+
+    await this.projectMetaAll();
+
+    const initial = (await this.transport.refreshStatus())?.localSeq === 0;
+
+    if (initial) {
+      await this.publishYjsSnapshot(META_DOC, Y.encodeStateAsUpdate(meta));
+    }
+
+    for (const summary of this.nodes()) {
+      const bytes = await this.readYjs(summary.id);
+
+      if (bytes && bytes.length) {
+        this.nodeDocs.add(summary.id);
+
+        if (initial) {
+          await this.publishYjsSeed(summary.id, bytes);
+        }
+
+        continue;
+      }
+
+      const node = await this.readNode(summary.id);
+
+      if (!node) {
+        continue;
+      }
+
+      const doc = yDocFromNode(node);
+      const state = Y.encodeStateAsUpdate(doc);
+      doc.destroy();
+
+      await this.writeYjs(summary.id, state);
+      await this.publishYjsSeed(summary.id, state);
+    }
+  }
+
+  async publishYjsUpdate(name: string, update: Uint8Array): Promise<void> {
+    if (!name) {
+      return;
+    }
+
+    await this.transport.enqueue(name, 'update', update);
+  }
+
+  /** A base seed is merge-safe; applying it twice does not duplicate blocks. */
+  async publishYjsSeed(name: string, bytes: Uint8Array): Promise<void> {
+    if (!name || bytes.length === 0) {
+      return;
+    }
+
+    await this.transport.enqueue(name, 'seed', bytes);
+  }
+
+  async publishYjsSnapshot(name: string, bytes: Uint8Array): Promise<void> {
+    if (!name || bytes.length === 0) {
+      return;
+    }
+
+    await this.transport.enqueue(name, 'snapshot', bytes);
+  }
+
+  /** Applies one line from another device's log. */
+  async applyRemoteEntry(entry: SyncJournalEntry): Promise<void> {
+    if (!this.isTauri) {
+      return;
+    }
+
+    const data = this.transport.decode(entry);
+
+    if (entry.doc === META_DOC) {
+      await this.applyRemoteMeta(data);
+      return;
+    }
+
+    const previous = this.nodeLocks.get(entry.doc) ?? Promise.resolve();
+    const next = previous
+      .catch(() => undefined)
+      .then(() => this.applyRemoteNode(entry.doc, data, entry.kind));
+
+    this.nodeLocks.set(entry.doc, next);
+    const release = (): void => {
+      if (this.nodeLocks.get(entry.doc) === next) {
+        this.nodeLocks.delete(entry.doc);
+      }
+    };
+    void next.then(release, release);
+
+    await next;
+  }
+
+  private resetMetaDoc(): void {
+    if (this.metaPersistTimer !== null) {
+      window.clearTimeout(this.metaPersistTimer);
+      this.metaPersistTimer = null;
+    }
+
+    this.metaDoc?.destroy();
+    this.metaDoc = null;
+    this.metaLoad = null;
+    this.nodeDocs.clear();
+    this.nodeLocks.clear();
+  }
+
+  private async ensureMetaDoc(): Promise<Y.Doc | null> {
+    if (!this.isTauri) {
+      return null;
+    }
+
+    if (this.metaDoc) {
+      return this.metaDoc;
+    }
+
+    if (this.metaLoad) {
+      return this.metaLoad;
+    }
+
+    const loading = this.loadMetaDoc();
+    this.metaLoad = loading;
+
+    try {
+      return await loading;
+    } finally {
+      if (this.metaLoad === loading) {
+        this.metaLoad = null;
+      }
+    }
+  }
+
+  private async loadMetaDoc(): Promise<Y.Doc | null> {
+    const identity = await this.transport.ensureIdentity();
+    const deviceId = identity?.deviceId ?? 'local-device';
+    let doc = createMetaDoc();
+    const bytes = await this.readYjs(META_DOC);
+
+    if (bytes && bytes.length) {
+      try {
+        Y.applyUpdate(doc, bytes);
+      } catch {
+        // A corrupt meta file must not brick the vault; reseed from JSON.
+        doc.destroy();
+        doc = createMetaDoc();
+      }
+    }
+
+    let seeded = false;
+
+    if (isMetaDocEmpty(doc)) {
+      const graph = (await this.readGraph()) ?? this.manifest()?.graph ?? EMPTY_GRAPH;
+      const nodes = await this.readAllNodes();
+      seeded = seedMetaDoc(doc, graph, nodes, deviceId);
+      await this.writeYjs(META_DOC, Y.encodeStateAsUpdate(doc));
+    }
+
+    this.metaDoc = doc;
+    doc.on('update', (update, origin) => {
+      if (origin === META_REMOTE_ORIGIN || origin === META_SEED_ORIGIN) {
+        return;
+      }
+
+      this.scheduleMetaPersist();
+      void this.transport.enqueue(META_DOC, 'update', update);
+    });
+
+    if (seeded) {
+      await this.transport.enqueue(META_DOC, 'snapshot', Y.encodeStateAsUpdate(doc));
+    }
+
+    return doc;
+  }
+
+  private scheduleMetaPersist(): void {
+    if (this.metaPersistTimer !== null) {
+      window.clearTimeout(this.metaPersistTimer);
+    }
+
+    this.metaPersistTimer = window.setTimeout(() => {
+      this.metaPersistTimer = null;
+      void this.persistMetaNow();
+    }, 150);
+  }
+
+  private async persistMetaNow(): Promise<void> {
+    if (this.metaPersistTimer !== null) {
+      window.clearTimeout(this.metaPersistTimer);
+      this.metaPersistTimer = null;
+    }
+
+    if (!this.metaDoc) {
+      return;
+    }
+
+    await this.writeYjs(META_DOC, Y.encodeStateAsUpdate(this.metaDoc));
+  }
+
+  private async readAllNodes(): Promise<MaruNode[]> {
+    const ids = await this.listNodeIds();
+    const nodes = await Promise.all(ids.map((id) => this.readNode(id)));
+
+    return nodes.filter((node): node is MaruNode => node !== null);
+  }
+
+  private async ensureNodeDoc(node: MaruNode): Promise<void> {
+    if (this.nodeDocs.has(node.id)) {
+      return;
+    }
+
+    const bytes = await this.readYjs(node.id);
+
+    if (bytes && bytes.length) {
+      this.nodeDocs.add(node.id);
+      return;
+    }
+
+    const doc = yDocFromNode(node);
+    const state = Y.encodeStateAsUpdate(doc);
+    doc.destroy();
+
+    await this.writeYjs(node.id, state);
+    this.nodeDocs.add(node.id);
+    await this.publishYjsSeed(node.id, state);
+  }
+
+  private async applyRaw(ops: VaultOp[], label: string): Promise<ApplyResult | null> {
+    if (ops.length === 0) {
+      return null;
+    }
+
+    const result = await this.run(() => invoke<ApplyResult>('apply_ops', { ops, label }));
+
+    if (result) {
+      this.patch(result);
+    }
+
+    return result;
+  }
+
+  private edgeFromGraph(id: string): Edge | undefined {
+    return this.graph()?.edges.find((edge) => edge.id === id && !edge.derived);
+  }
+
+  private async applyRemoteMeta(update: Uint8Array): Promise<void> {
+    const doc = await this.ensureMetaDoc();
+
+    if (!doc) {
+      return;
+    }
+
+    const before = readMeta(doc);
+    Y.applyUpdate(doc, update, META_REMOTE_ORIGIN);
+    const after = readMeta(doc);
+    const diff = diffMeta(before, after);
+
+    await this.persistMetaNow();
+    await this.projectMeta(before, after, diff);
+    this.metaChanged.update((version) => version + 1);
+  }
+
+  private async applyRemoteNode(
+    id: string,
+    update: Uint8Array,
+    kind: SyncEntryKind,
+  ): Promise<void> {
+    const meta = await this.ensureMetaDoc();
+    const metaNode = meta ? readMeta(meta).nodes.get(id) : undefined;
+    let node = await this.readNode(id);
+    const doc = new Y.Doc();
+
+    if (kind === 'snapshot') {
+      await this.writeYjs(id, update);
+      Y.applyUpdate(doc, update);
+      this.nodeDocs.add(id);
+    } else {
+      const bytes = await this.readYjs(id);
+
+      if (bytes && bytes.length) {
+        Y.applyUpdate(doc, bytes);
+      }
+
+      Y.applyUpdate(doc, update);
+      await this.writeYjs(id, Y.encodeStateAsUpdate(doc));
+      this.nodeDocs.add(id);
+    }
+
+    if (!node) {
+      node = createNode({
+        id,
+        title: metaNode?.title ?? '',
+        kind: metaNode?.kind ?? 'thought',
+        status: metaNode?.status ?? 'active',
+        at: metaNode?.createdAt || nowIso(),
+      });
+    }
+
+    const projected = mergeMetaIntoNode(
+      docToNode(node, yDocToDoc(doc), nowIso(), metaNode?.title ?? nodeTitle(node)),
+      metaNode,
+    );
+    const ops: VaultOp[] = [{ op: 'writeNode', node: toNodeFile(projected) }];
+
+    if (projected.deletedAt) {
+      ops.push({ op: 'deleteNode', id: projected.id });
+    }
+
+    await this.applyRaw(ops, 'sync.node');
+    this.remoteDocUpdate.set({ name: id, kind, update });
+    doc.destroy();
+  }
+
+  private async projectMetaAll(): Promise<void> {
+    const doc = await this.ensureMetaDoc();
+
+    if (!doc) {
+      return;
+    }
+
+    const before = readMeta(doc);
+    const nodes = await this.readAllNodes();
+    let added = false;
+
+    doc.transact(() => {
+      for (const node of nodes) {
+        if (before.nodes.has(node.id)) {
+          continue;
+        }
+
+        writeNodeFields(
+          doc,
+          this.transport.identity()?.deviceId ?? 'local-device',
+          node.id,
+          nodeFields(node),
+          node.updatedAt || nowIso(),
+        );
+        added = true;
+      }
+    }, 'meta-local');
+
+    const after = readMeta(doc);
+
+    if (added) {
+      await this.persistMetaNow();
+    }
+
+    // Startup is the one moment worth reconciling every projection: a file can
+    // be missing or stale while the meta doc still knows about it.
+    await this.projectMeta(before, after, {
+      nodeIds: new Set(after.nodes.keys()),
+      edgesChanged: true,
+      positionsChanged: true,
+    });
+  }
+
+  private async projectMeta(
+    before: MetaSnapshot,
+    after: MetaSnapshot,
+    diff: MetaDiff,
+  ): Promise<void> {
+    const ops: VaultOp[] = [];
+    const graph =
+      diff.edgesChanged || diff.positionsChanged ? ((await this.readGraph()) ?? EMPTY_GRAPH) : null;
+
+    if (graph && diff.edgesChanged) {
+      const current = new Map(
+        graph.edges
+          .filter((edge) => !edge.derived && edge.type !== 'references')
+          .map((edge) => [edge.id, edge]),
+      );
+
+      for (const [id, edge] of after.edges) {
+        if (JSON.stringify(current.get(id)) !== JSON.stringify(edge)) {
+          ops.push({ op: 'addEdge', edge });
+        }
+      }
+
+      for (const id of current.keys()) {
+        if (!after.edges.has(id)) {
+          ops.push({ op: 'removeEdge', id });
+        }
+      }
+    }
+
+    if (graph && diff.positionsChanged) {
+      const ids = new Set([
+        ...Object.keys(graph.nodes),
+        ...before.positions.keys(),
+        ...after.positions.keys(),
+      ]);
+
+      for (const id of ids) {
+        const position = after.positions.get(id) ?? null;
+
+        if (JSON.stringify(graph.nodes[id]?.position) !== JSON.stringify(position)) {
+          ops.push({ op: 'setNodePosition', id, position });
+        }
+      }
+    }
+
+    for (const id of diff.nodeIds) {
+      const metaNode = after.nodes.get(id);
+
+      if (!metaNode) {
+        continue;
+      }
+
+      const node = await this.readNode(id);
+
+      if (!node) {
+        let skeleton = createNode({
+          id,
+          title: metaNode.title,
+          kind: metaNode.kind,
+          status: metaNode.status,
+          at: metaNode.createdAt || nowIso(),
+        });
+        skeleton = {
+          ...skeleton,
+          tags: [...metaNode.tags],
+          ...(metaNode.deletedAt ? { deletedAt: metaNode.deletedAt } : {}),
+        };
+        ops.push({ op: 'writeNode', node: toNodeFile(skeleton) });
+
+        if (skeleton.deletedAt) {
+          ops.push({ op: 'deleteNode', id });
+        }
+
+        continue;
+      }
+
+      const merged = mergeMetaIntoNode(node, metaNode);
+
+      if (JSON.stringify(merged) !== JSON.stringify(node)) {
+        ops.push({ op: 'writeNode', node: toNodeFile(merged) });
+
+        if (merged.deletedAt) {
+          ops.push({ op: 'deleteNode', id });
+        }
+      }
+    }
+
+    await this.applyRaw(ops, 'meta.project');
   }
 
   private patch(result: ApplyResult): void {
@@ -487,6 +1139,44 @@ export class VaultService {
 
     return String(error);
   }
+}
+
+/** Projects the shared fields from the meta doc onto a node JSON value. */
+function mergeMetaIntoNode(node: MaruNode, meta: MetaNode | undefined): MaruNode {
+  if (!meta) {
+    return node;
+  }
+
+  let next = node;
+  const root = rootBlockOf(node);
+
+  if (meta.title !== root.content) {
+    next = setNodeTitle(next, meta.title);
+  }
+
+  if (next.kind !== meta.kind) {
+    next = { ...next, kind: meta.kind };
+  }
+
+  if (next.status !== meta.status) {
+    next = { ...next, status: meta.status };
+  }
+
+  if (JSON.stringify(next.tags) !== JSON.stringify(meta.tags)) {
+    next = { ...next, tags: [...meta.tags] };
+  }
+
+  if (meta.deletedAt) {
+    if (next.deletedAt !== meta.deletedAt) {
+      next = { ...next, deletedAt: meta.deletedAt };
+    }
+  } else if (next.deletedAt) {
+    const copy = { ...next };
+    delete copy.deletedAt;
+    next = copy;
+  }
+
+  return next;
 }
 
 function fileStem(title: string): string {

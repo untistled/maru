@@ -1,0 +1,171 @@
+import { DestroyRef, Injectable, computed, effect, inject } from '@angular/core';
+import { VaultService } from '../services/vault.service';
+import { SyncTransport } from './sync-transport.service';
+
+const POLL_MS = 5000;
+
+/**
+ * Drives the A1 sync loop: push the local outbox, pull complete lines from
+ * other devices, apply them, then acknowledge the byte offsets (see ADR 0013).
+ */
+@Injectable({ providedIn: 'root' })
+export class SyncService {
+  private readonly vault = inject(VaultService);
+  private readonly transport = inject(SyncTransport);
+  private readonly destroyRef = inject(DestroyRef);
+
+  readonly identity = this.transport.identity;
+  readonly status = this.transport.status;
+  readonly syncDir = this.transport.syncDir;
+  readonly lastError = this.transport.lastError;
+  readonly busy = this.transport.busy;
+  readonly paused = computed(() => !this.syncDir());
+
+  private startedRoot: string | null = null;
+  private startedDir: string | null = null;
+  private ready: Promise<void> | null = null;
+  private timer: number | null = null;
+  private running = false;
+
+  constructor() {
+    effect(() => {
+      const root = this.vault.manifest()?.root ?? null;
+      const dir = this.syncDir();
+      const rootChanged = root !== this.startedRoot;
+      const dirChanged = dir !== this.startedDir;
+
+      if (rootChanged) {
+        this.startedRoot = root;
+        this.ready = root ? this.start() : null;
+
+        if (!root) {
+          this.stopTimer();
+        }
+      }
+
+      if (rootChanged || dirChanged) {
+        this.startedDir = dir;
+
+        if (root && dir) {
+          this.startTimer();
+          void this.ready?.then(() => this.runCycle());
+        } else {
+          this.stopTimer();
+        }
+      }
+    });
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', this.onFocus);
+    }
+
+    this.destroyRef.onDestroy(() => {
+      this.stopTimer();
+
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', this.onFocus);
+      }
+    });
+  }
+
+  async syncNow(): Promise<void> {
+    await this.ready;
+
+    if (this.syncDir()) {
+      await this.runCycle();
+    }
+  }
+
+  async chooseDir(): Promise<boolean> {
+    const chosen = await this.transport.chooseDir();
+
+    if (chosen) {
+      await this.syncNow();
+    }
+
+    return chosen;
+  }
+
+  disable(): void {
+    this.transport.setDir(null);
+    this.stopTimer();
+  }
+
+  async runCycle(): Promise<void> {
+    if (this.running || !this.syncDir()) {
+      return;
+    }
+
+    this.running = true;
+
+    try {
+      await this.transport.flush();
+      await this.transport.push();
+      const chunks = await this.transport.pull();
+      let failed = false;
+
+      for (const chunk of chunks) {
+        for (const entry of this.transport.parseChunk(chunk)) {
+          try {
+            await this.vault.applyRemoteEntry(entry);
+          } catch (error) {
+            failed = true;
+            this.lastError.set(String(error));
+            break;
+          }
+        }
+
+        if (failed) {
+          break;
+        }
+      }
+
+      if (!failed) {
+        await this.transport.ack(chunks);
+      }
+
+      await this.transport.refreshStatus();
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async start(): Promise<void> {
+    try {
+      this.transport.resetIdentity();
+      const identity = await this.transport.ensureIdentity();
+
+      if (!identity) {
+        return;
+      }
+
+      await this.vault.prepareSync();
+      await this.transport.refreshStatus();
+    } catch (error) {
+      this.lastError.set(String(error));
+    }
+  }
+
+  private readonly onFocus = (): void => {
+    if (this.syncDir()) {
+      void this.runCycle();
+    }
+  };
+
+  private startTimer(): void {
+    if (this.timer !== null) {
+      return;
+    }
+
+    this.timer = window.setInterval(() => {
+      void this.runCycle();
+    }, POLL_MS);
+  }
+
+  private stopTimer(): void {
+    if (this.timer !== null) {
+      window.clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+}

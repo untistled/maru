@@ -15,6 +15,7 @@ import { initMaruMockup } from './maru-mockup';
 import { VaultSpike } from './vault-spike/vault-spike';
 import { VaultService } from './services/vault.service';
 import { SettingsPanel } from './settings/settings-panel';
+import { SyncService } from './sync/sync.service';
 import { CaptureService } from './workbench/capture.service';
 import { WorkbenchStore } from './workbench/workbench.store';
 
@@ -28,6 +29,8 @@ export class App implements AfterViewInit {
   readonly store = inject(WorkbenchStore);
   readonly vault = inject(VaultService);
   readonly capture = inject(CaptureService);
+  // Instantiated for its side effect: it owns the polling timer and transport.
+  private readonly sync = inject(SyncService);
 
   @ViewChild('captureInput')
   private captureInput?: ElementRef<HTMLInputElement>;
