@@ -69,6 +69,8 @@ pub enum VaultOp {
     SetThreads { threads: Value },
     SetLastPlace { place: Value },
     SetViews { views: Value },
+    SetNodePosition { id: String, position: Value },
+    ClearNodePositions,
 }
 
 #[derive(Debug, Serialize)]
@@ -1140,6 +1142,12 @@ fn journal_descriptor(op: &VaultOp) -> Value {
             "op": "setViews",
             "views": views.as_array().map(|items| items.len()).unwrap_or(0),
         }),
+        VaultOp::SetNodePosition { id, position } => json!({
+            "op": "setNodePosition",
+            "id": id,
+            "position": position,
+        }),
+        VaultOp::ClearNodePositions => json!({ "op": "clearNodePositions" }),
     }
 }
 
@@ -1195,6 +1203,15 @@ pub fn apply_ops_at(
                     return Err("views must be an array".to_string());
                 }
             }
+            VaultOp::SetNodePosition { id, position } => {
+                if !valid_id(id) {
+                    return Err(format!("Invalid node id: {id}"));
+                }
+                if !position.is_null() && !position.is_object() {
+                    return Err("position must be an object or null".to_string());
+                }
+            }
+            VaultOp::ClearNodePositions => {}
         }
     }
 
@@ -1270,6 +1287,33 @@ pub fn apply_ops_at(
             VaultOp::SetViews { views } => {
                 graph["views"] = views.clone();
                 graph_dirty = true;
+            }
+            VaultOp::SetNodePosition { id, position } => {
+                if let Some(nodes) = graph.get_mut("nodes").and_then(Value::as_object_mut) {
+                    let mut meta = nodes.get(id).cloned().unwrap_or_else(|| json!({}));
+
+                    if position.is_null() {
+                        if let Some(object) = meta.as_object_mut() {
+                            object.remove("position");
+                        }
+                    } else {
+                        meta["position"] = position.clone();
+                    }
+
+                    nodes.insert(id.clone(), meta);
+                    graph_dirty = true;
+                }
+            }
+            VaultOp::ClearNodePositions => {
+                if let Some(nodes) = graph.get_mut("nodes").and_then(Value::as_object_mut) {
+                    for meta in nodes.values_mut() {
+                        if let Some(object) = meta.as_object_mut() {
+                            object.remove("position");
+                        }
+                    }
+
+                    graph_dirty = true;
+                }
             }
         }
     }
@@ -1829,11 +1873,13 @@ mod tests {
             { "op": "removeEdge", "id": "edge-1" },
             { "op": "setThreads", "threads": [] },
             { "op": "setLastPlace", "place": { "focusId": id.clone() } },
-            { "op": "setViews", "views": [] }
+            { "op": "setViews", "views": [] },
+            { "op": "setNodePosition", "id": id.clone(), "position": { "x": 1, "y": 2 } },
+            { "op": "clearNodePositions" }
         ]))
         .unwrap();
 
-        assert_eq!(ops.len(), 7);
+        assert_eq!(ops.len(), 9);
         assert!(matches!(ops[0], VaultOp::WriteNode { .. }));
         assert!(matches!(ops[1], VaultOp::AddEdge { .. }));
         assert!(matches!(ops[2], VaultOp::SetNodeStatus { .. }));
@@ -1841,6 +1887,8 @@ mod tests {
         assert!(matches!(ops[4], VaultOp::SetThreads { .. }));
         assert!(matches!(ops[5], VaultOp::SetLastPlace { .. }));
         assert!(matches!(ops[6], VaultOp::SetViews { .. }));
+        assert!(matches!(ops[7], VaultOp::SetNodePosition { .. }));
+        assert!(matches!(ops[8], VaultOp::ClearNodePositions));
     }
 
     #[test]
@@ -2306,5 +2354,39 @@ mod tests {
         let manifest = manifest_at(&root).unwrap();
         assert_eq!(manifest.graph["views"][0]["camera"]["scale"], 1.4);
         assert_eq!(manifest.graph["views"][0]["camera"]["x"], 12.5);
+    }
+
+    #[test]
+    fn apply_ops_stores_and_clears_node_positions() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let id = test_id();
+
+        apply_ops_at(
+            &root,
+            "atlas.layout",
+            &[VaultOp::SetNodePosition {
+                id: id.clone(),
+                position: json!({ "x": 12.0, "y": 34.0 }),
+            }],
+            &writes,
+        )
+        .unwrap();
+
+        let manifest = manifest_at(&root).unwrap();
+        assert_eq!(manifest.graph["nodes"][&id]["position"]["x"], 12.0);
+        assert_eq!(manifest.graph["nodes"][&id]["position"]["y"], 34.0);
+
+        apply_ops_at(
+            &root,
+            "atlas.layout",
+            &[VaultOp::ClearNodePositions],
+            &writes,
+        )
+        .unwrap();
+
+        let manifest = manifest_at(&root).unwrap();
+        assert!(manifest.graph["nodes"][&id]["position"].is_null());
     }
 }

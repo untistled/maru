@@ -43,6 +43,11 @@
   flex-direction: column;
   gap: 0;
   min-width: 0;
+  cursor: grab;
+}
+
+.atlas-node:active {
+  cursor: grabbing;
 }
 
 /* Camera layer: labels, edges and cards share one transform. */

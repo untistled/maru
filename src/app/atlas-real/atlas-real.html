@@ -115,6 +115,7 @@
                 [style.left.%]="placed.x"
                 [style.top.%]="placed.y"
                 [style.width.%]="placed.width"
+                (pointerdown)="onNodePointerDown($event, placed)"
                 (click)="select(placed.node.id)"
                 (dblclick)="openInFlow(placed.node.id)"
               >
@@ -138,6 +139,7 @@
           <span class="atlas-zoom">{{ zoomLabel() }}</span>
           <button type="button" (click)="zoomBy(1 / 1.15)" title="缩小">−</button>
           <button type="button" class="atlas-camera-reset" (click)="resetCamera()">适合窗口</button>
+          <button type="button" class="atlas-camera-reset" (click)="clearLayout()">重排</button>
         </div>
 
         @if (visibleNodes().length === 0) {

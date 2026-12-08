@@ -15,7 +15,7 @@ import type { Camera, NodeKind } from '../core/types';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary } from '../services/vault.service';
 import { WorkbenchStore } from '../workbench/workbench.store';
-import { IDENTITY_CAMERA, panBy, zoomAt } from './atlas-camera';
+import { IDENTITY_CAMERA, clampWorldPosition, dragToWorld, panBy, zoomAt } from './atlas-camera';
 
 type AtlasFilter = 'question' | 'parked' | 'orphan' | 'recent';
 type ClusterKind = 'question' | 'thought' | 'source';
@@ -35,6 +35,7 @@ interface PlacedNode {
   y: number;
   width: number;
   dense: boolean;
+  free: boolean;
 }
 
 interface AtlasEdge {
@@ -84,6 +85,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   readonly selectedId = signal<string | null>(null);
   readonly camera = signal<Camera>({ ...IDENTITY_CAMERA });
   readonly panning = signal(false);
+  readonly dragPosition = signal<{ id: string; x: number; y: number } | null>(null);
 
   readonly worldTransform = computed(
     () => `translate(${this.camera().x}px, ${this.camera().y}px) scale(${this.camera().scale})`,
@@ -133,6 +135,8 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   });
 
   readonly placedNodes = computed<PlacedNode[]>(() => {
+    const graph = this.vault.graph();
+    const drag = this.dragPosition();
     const groups = new Map<ClusterKind, NodeSummary[]>();
 
     for (const node of this.visibleNodes()) {
@@ -142,6 +146,15 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
       groups.set(kind, group);
     }
 
+    const positionOf = (node: NodeSummary): { x: number; y: number } | null => {
+      if (drag?.id === node.id) {
+        return { x: drag.x, y: drag.y };
+      }
+
+      const position = graph?.nodes[node.id]?.position;
+      return position ? { x: position.x, y: position.y } : null;
+    };
+
     const placed: PlacedNode[] = [];
 
     for (const [kind, nodes] of groups) {
@@ -150,7 +163,31 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
         continue;
       }
 
-      const sorted = [...nodes].sort((a, b) =>
+      const free: NodeSummary[] = [];
+      const grid: NodeSummary[] = [];
+
+      for (const node of nodes) {
+        (positionOf(node) ? free : grid).push(node);
+      }
+
+      for (const node of free) {
+        const position = positionOf(node);
+        if (!position) {
+          continue;
+        }
+
+        placed.push({
+          node,
+          kind,
+          x: position.x,
+          y: position.y,
+          width: kind === 'thought' ? 15 : 16,
+          dense: false,
+          free: true,
+        });
+      }
+
+      const sorted = [...grid].sort((a, b) =>
         (b.lastTouchedAt || b.updatedAt).localeCompare(a.lastTouchedAt || a.updatedAt),
       );
       const cols = Math.max(1, Math.min(box.cols, sorted.length));
@@ -162,6 +199,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
       sorted.forEach((node, index) => {
         const col = index % cols;
         const row = Math.floor(index / cols);
+
         placed.push({
           node,
           kind,
@@ -169,6 +207,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
           y: box.y0 + slotH * (row + 0.5),
           width: slotW * 0.9,
           dense,
+          free: false,
         });
       });
     }
@@ -326,6 +365,72 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   resetCamera(): void {
     this.camera.set({ ...IDENTITY_CAMERA });
     this.scheduleCameraSave();
+  }
+
+  onNodePointerDown(event: PointerEvent, placed: PlacedNode): void {
+    if (event.button !== 0) {
+      return;
+    }
+
+    const stage = this.stage?.nativeElement;
+    if (!stage) {
+      return;
+    }
+
+    const rect = stage.getBoundingClientRect();
+    const camera = this.camera();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const previousSelect = document.body.style.userSelect;
+    let moved = false;
+
+    document.body.style.userSelect = 'none';
+
+    const move = (moveEvent: PointerEvent): void => {
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 4) {
+        return;
+      }
+
+      moved = true;
+      const delta = dragToWorld(dx, dy, camera.scale, {
+        width: rect.width,
+        height: rect.height,
+      });
+
+      this.dragPosition.set({
+        id: placed.node.id,
+        ...clampWorldPosition({ x: placed.x + delta.x, y: placed.y + delta.y }),
+      });
+    };
+
+    const stop = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      document.body.style.userSelect = previousSelect;
+
+      const dragged = this.dragPosition();
+      this.dragPosition.set(null);
+
+      if (moved && dragged) {
+        void this.saveNodePosition(dragged.id, { x: dragged.x, y: dragged.y });
+      }
+    };
+
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  }
+
+  async clearLayout(): Promise<void> {
+    await this.vault.apply([{ op: 'clearNodePositions' }], 'atlas.layout');
+  }
+
+  private async saveNodePosition(id: string, position: { x: number; y: number }): Promise<void> {
+    await this.vault.apply([{ op: 'setNodePosition', id, position }], 'atlas.layout');
   }
 
   private onWheel(event: WheelEvent): void {

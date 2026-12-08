@@ -31,3 +31,24 @@ export function zoomAt(camera: Camera, point: { x: number; y: number }, factor: 
 export function panBy(camera: Camera, dx: number, dy: number): Camera {
   return { ...camera, x: camera.x + dx, y: camera.y + dy };
 }
+
+/** Converts a screen-space drag into world percentages for a fixed-size stage. */
+export function dragToWorld(
+  dx: number,
+  dy: number,
+  scale: number,
+  stage: { width: number; height: number },
+): { x: number; y: number } {
+  return {
+    x: stage.width > 0 ? (dx / scale / stage.width) * 100 : 0,
+    y: stage.height > 0 ? (dy / scale / stage.height) * 100 : 0,
+  };
+}
+
+export function clampWorldPosition(
+  position: { x: number; y: number },
+  margin = 3,
+): { x: number; y: number } {
+  const clamp = (value: number): number => Math.max(margin, Math.min(100 - margin, value));
+  return { x: clamp(position.x), y: clamp(position.y) };
+}

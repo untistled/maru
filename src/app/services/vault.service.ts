@@ -39,7 +39,9 @@ export type VaultOp =
   | { op: 'setNodeStatus'; id: string; status: NodeStatus }
   | { op: 'setThreads'; threads: Thread[] }
   | { op: 'setLastPlace'; place: LastPlace }
-  | { op: 'setViews'; views: SavedView[] };
+  | { op: 'setViews'; views: SavedView[] }
+  | { op: 'setNodePosition'; id: string; position: { x: number; y: number } | null }
+  | { op: 'clearNodePositions' };
 
 export interface ApplyResult {
   txId: string;
