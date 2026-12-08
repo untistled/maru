@@ -10,6 +10,7 @@ import {
   SimpleChanges,
   ViewChild,
   effect,
+  inject,
   signal,
 } from '@angular/core';
 import { Editor } from '@tiptap/core';
@@ -20,6 +21,7 @@ import { promoteBlock } from '../core/promote';
 import { toNodeFile } from '../core/serialization';
 import type { MaruNode } from '../core/types';
 import { VaultService, type Backlink, type BlockHit } from '../services/vault.service';
+import { HistoryService } from '../workbench/history.service';
 import { createMaruEditorExtensions } from './block-schema';
 import { docToNode, nodeToDoc, type TiptapDoc } from './node-doc';
 
@@ -50,6 +52,7 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
   readonly externalChange = signal(false);
 
   private editor?: Editor;
+  private readonly commands = inject(HistoryService);
   private currentNode: MaruNode | null = null;
   private lastSavedNode: MaruNode | null = null;
   private suppressUpdate = false;
@@ -217,6 +220,20 @@ export class DocumentEditor implements AfterViewInit, OnChanges, OnDestroy {
       this.status.set('提升失败');
       return;
     }
+
+    this.commands.record(
+      '提升块',
+      [
+        { op: 'writeNode', node: toNodeFile(node) },
+        { op: 'deleteNode', id: promoted.id },
+        { op: 'removeEdge', id: edge.id },
+      ],
+      [
+        { op: 'restoreNode', id: promoted.id },
+        { op: 'writeNode', node: toNodeFile(source) },
+        { op: 'addEdge', edge },
+      ],
+    );
 
     this.currentNode = source;
     await this.loadNode(source.id);

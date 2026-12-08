@@ -31,6 +31,8 @@ export interface MaruNode {
   lastTouchedAt: string;
   createdAt: string;
   updatedAt: string;
+  /** Tombstone: hidden from the manifest, search and views, but kept on disk. */
+  deletedAt?: string;
 }
 
 export interface NodeFile extends MaruNode {

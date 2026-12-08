@@ -64,6 +64,24 @@
         >
           历史
         </button>
+        <button
+          type="button"
+          class="icon-btn"
+          [disabled]="!commands.canUndo()"
+          (click)="undo()"
+          [title]="commands.undoLabel() ? '撤销 ' + commands.undoLabel() : '撤销 (Ctrl+Z)'"
+        >
+          ↶
+        </button>
+        <button
+          type="button"
+          class="icon-btn"
+          [disabled]="!commands.canRedo()"
+          (click)="redo()"
+          title="重做 (Ctrl+Shift+Z)"
+        >
+          ↷
+        </button>
         <button type="button" class="ghost-btn" [disabled]="creating()" (click)="newThought()">
           新想法
         </button>

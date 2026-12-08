@@ -71,6 +71,8 @@ pub enum VaultOp {
     SetViews { views: Value },
     SetNodePosition { id: String, position: Value },
     ClearNodePositions,
+    DeleteNode { id: String },
+    RestoreNode { id: String },
 }
 
 #[derive(Debug, Serialize)]
@@ -78,6 +80,7 @@ pub enum VaultOp {
 pub struct ApplyResult {
     pub tx_id: String,
     pub nodes: Vec<NodeSummary>,
+    pub removed: Vec<String>,
     pub graph: Value,
 }
 
@@ -352,6 +355,14 @@ fn index_node(conn: &Connection, node: &Value) -> rusqlite::Result<()> {
         return Ok(());
     };
     let title = node_title(node);
+
+    if node.get("deletedAt").is_some() {
+        conn.execute("DELETE FROM node_fts WHERE node_id = ?1", [id])?;
+        conn.execute("DELETE FROM block_fts WHERE node_id = ?1", [id])?;
+        conn.execute("DELETE FROM block_index WHERE node_id = ?1", [id])?;
+        conn.execute("DELETE FROM refs WHERE from_node = ?1", [id])?;
+        return Ok(());
+    }
 
     conn.execute("DELETE FROM node_fts WHERE node_id = ?1", [id])?;
     conn.execute("DELETE FROM block_fts WHERE node_id = ?1", [id])?;
@@ -922,10 +933,16 @@ pub fn list_nodes_at(root: &Path) -> Result<Vec<NodeSummary>, String> {
             .to_string();
 
         match read_json(&path) {
-            Ok(value) => match summarize_node(&value, &file) {
-                Some(summary) => nodes.push(summary),
-                None => log::warn!("Skipping node without a valid id: {}", path.display()),
-            },
+            Ok(value) => {
+                if value.get("deletedAt").is_some() {
+                    continue;
+                }
+
+                match summarize_node(&value, &file) {
+                    Some(summary) => nodes.push(summary),
+                    None => log::warn!("Skipping node without a valid id: {}", path.display()),
+                }
+            }
             Err(error) => log::warn!("Skipping malformed node {}: {error}", path.display()),
         }
     }
@@ -1148,6 +1165,8 @@ fn journal_descriptor(op: &VaultOp) -> Value {
             "position": position,
         }),
         VaultOp::ClearNodePositions => json!({ "op": "clearNodePositions" }),
+        VaultOp::DeleteNode { id } => json!({ "op": "deleteNode", "id": id }),
+        VaultOp::RestoreNode { id } => json!({ "op": "restoreNode", "id": id }),
     }
 }
 
@@ -1168,6 +1187,7 @@ pub fn apply_ops_at(
     let mut graph = read_json(&graph_path(root))?;
     let mut graph_dirty = false;
     let mut summaries: Vec<NodeSummary> = Vec::new();
+    let mut removed: Vec<String> = Vec::new();
     let at = chrono::Utc::now().to_rfc3339();
 
     // Validate every op before writing the first byte.
@@ -1186,6 +1206,9 @@ pub fn apply_ops_at(
                 }
                 if !matches!(status.as_str(), "active" | "parked" | "archived") {
                     return Err(format!("Unknown node status: {status}"));
+                }
+                if !node_path(root, id)?.exists() {
+                    return Err(format!("Unknown node: {id}"));
                 }
             }
             VaultOp::SetThreads { threads } => {
@@ -1212,6 +1235,14 @@ pub fn apply_ops_at(
                 }
             }
             VaultOp::ClearNodePositions => {}
+            VaultOp::DeleteNode { id } | VaultOp::RestoreNode { id } => {
+                if !valid_id(id) {
+                    return Err(format!("Invalid node id: {id}"));
+                }
+                if !node_path(root, id)?.exists() {
+                    return Err(format!("Unknown node: {id}"));
+                }
+            }
         }
     }
 
@@ -1315,6 +1346,29 @@ pub fn apply_ops_at(
                     graph_dirty = true;
                 }
             }
+            VaultOp::DeleteNode { id } => {
+                let path = node_path(root, id)?;
+                let mut node = read_json(&path)?;
+
+                if node.get("deletedAt").is_none() {
+                    node["deletedAt"] = Value::String(at.clone());
+                    node["updatedAt"] = Value::String(at.clone());
+                    write_node_at(root, &node, writes)?;
+                }
+
+                removed.push(id.clone());
+            }
+            VaultOp::RestoreNode { id } => {
+                let path = node_path(root, id)?;
+                let mut node = read_json(&path)?;
+
+                if let Some(object) = node.as_object_mut() {
+                    object.remove("deletedAt");
+                }
+
+                node["updatedAt"] = Value::String(at.clone());
+                summaries.push(write_node_at(root, &node, writes)?);
+            }
         }
     }
 
@@ -1338,6 +1392,7 @@ pub fn apply_ops_at(
     Ok(ApplyResult {
         tx_id,
         nodes: summaries,
+        removed,
         graph,
     })
 }
@@ -1875,11 +1930,13 @@ mod tests {
             { "op": "setLastPlace", "place": { "focusId": id.clone() } },
             { "op": "setViews", "views": [] },
             { "op": "setNodePosition", "id": id.clone(), "position": { "x": 1, "y": 2 } },
-            { "op": "clearNodePositions" }
+            { "op": "clearNodePositions" },
+            { "op": "deleteNode", "id": id.clone() },
+            { "op": "restoreNode", "id": id.clone() }
         ]))
         .unwrap();
 
-        assert_eq!(ops.len(), 9);
+        assert_eq!(ops.len(), 11);
         assert!(matches!(ops[0], VaultOp::WriteNode { .. }));
         assert!(matches!(ops[1], VaultOp::AddEdge { .. }));
         assert!(matches!(ops[2], VaultOp::SetNodeStatus { .. }));
@@ -1889,6 +1946,8 @@ mod tests {
         assert!(matches!(ops[6], VaultOp::SetViews { .. }));
         assert!(matches!(ops[7], VaultOp::SetNodePosition { .. }));
         assert!(matches!(ops[8], VaultOp::ClearNodePositions));
+        assert!(matches!(ops[9], VaultOp::DeleteNode { .. }));
+        assert!(matches!(ops[10], VaultOp::RestoreNode { .. }));
     }
 
     #[test]
@@ -2388,5 +2447,51 @@ mod tests {
 
         let manifest = manifest_at(&root).unwrap();
         assert!(manifest.graph["nodes"][&id]["position"].is_null());
+    }
+
+    #[test]
+    fn deletes_and_restores_a_node_without_losing_the_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let id = test_id();
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::WriteNode {
+                node: test_node(&id),
+            }],
+            &writes,
+        )
+        .unwrap();
+
+        assert_eq!(search_index_at(&root, "Hello", 10).unwrap().len(), 1);
+
+        let result = apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::DeleteNode { id: id.clone() }],
+            &writes,
+        )
+        .unwrap();
+
+        assert_eq!(result.removed, vec![id.clone()]);
+        assert!(manifest_at(&root).unwrap().nodes.is_empty());
+        assert!(search_index_at(&root, "Hello", 10).unwrap().is_empty());
+
+        let file = read_json(&node_path(&root, &id).unwrap()).unwrap();
+        assert!(file["deletedAt"].is_string());
+
+        apply_ops_at(
+            &root,
+            "test",
+            &[VaultOp::RestoreNode { id: id.clone() }],
+            &writes,
+        )
+        .unwrap();
+
+        assert_eq!(manifest_at(&root).unwrap().nodes.len(), 1);
+        assert_eq!(search_index_at(&root, "Hello", 10).unwrap().len(), 1);
     }
 }

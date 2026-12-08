@@ -41,11 +41,14 @@ export type VaultOp =
   | { op: 'setLastPlace'; place: LastPlace }
   | { op: 'setViews'; views: SavedView[] }
   | { op: 'setNodePosition'; id: string; position: { x: number; y: number } | null }
-  | { op: 'clearNodePositions' };
+  | { op: 'clearNodePositions' }
+  | { op: 'deleteNode'; id: string }
+  | { op: 'restoreNode'; id: string };
 
 export interface ApplyResult {
   txId: string;
   nodes: NodeSummary[];
+  removed: string[];
   graph: GraphFile;
 }
 
@@ -310,10 +313,13 @@ export class VaultService {
     }
 
     const changed = new Map(result.nodes.map((summary) => [summary.id, summary]));
-    const nodes = current.nodes.map((summary) => changed.get(summary.id) ?? summary);
+    const removed = new Set(result.removed);
+    const nodes = current.nodes
+      .filter((summary) => !removed.has(summary.id))
+      .map((summary) => changed.get(summary.id) ?? summary);
 
     for (const summary of result.nodes) {
-      if (!nodes.some((node) => node.id === summary.id)) {
+      if (!removed.has(summary.id) && !nodes.some((node) => node.id === summary.id)) {
         nodes.push(summary);
       }
     }

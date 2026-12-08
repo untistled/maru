@@ -15,6 +15,7 @@ import type { EdgeType } from '../core/types';
 import { DocumentEditor } from '../editor/document-editor';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary, type SearchHit } from '../services/vault.service';
+import { HistoryService } from '../workbench/history.service';
 import { WorkbenchStore, type FocusMode, type HistoryEntry } from '../workbench/workbench.store';
 
 interface PlacedNode {
@@ -32,6 +33,7 @@ interface PlacedNode {
 export class FlowReal implements OnInit {
   readonly vault = inject(VaultService);
   readonly store = inject(WorkbenchStore);
+  readonly commands = inject(HistoryService);
 
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';
@@ -262,12 +264,23 @@ export class FlowReal implements OnInit {
     }
 
     this.creating.set(true);
-    const node = await this.vault.createThought('未命名想法');
+    const node = createNode({ title: '未命名想法' });
+    const result = await this.vault.apply(
+      [{ op: 'writeNode', node: toNodeFile(node) }],
+      'node.create',
+    );
     this.creating.set(false);
 
-    if (node) {
-      this.focus(node.id, 'replace');
+    if (!result) {
+      return;
     }
+
+    this.commands.record(
+      '新想法',
+      [{ op: 'deleteNode', id: node.id }],
+      [{ op: 'restoreNode', id: node.id }],
+    );
+    this.focus(node.id, 'replace');
   }
 
   async exportCurrent(): Promise<void> {
@@ -364,6 +377,18 @@ export class FlowReal implements OnInit {
       return;
     }
 
+    this.commands.record(
+      type === 'expands' ? '新建子节点' : '新建关联',
+      [
+        { op: 'deleteNode', id: node.id },
+        { op: 'removeEdge', id: edge.id },
+      ],
+      [
+        { op: 'restoreNode', id: node.id },
+        { op: 'addEdge', edge },
+      ],
+    );
+
     this.focus(node.id, 'push');
   }
 
@@ -393,6 +418,24 @@ export class FlowReal implements OnInit {
   historyClick(index: number): void {
     this.closeOverlays();
     this.store.historyClick(index);
+  }
+
+  async undo(): Promise<void> {
+    if (await this.commands.undo()) {
+      this.afterHistoryChange();
+    }
+  }
+
+  async redo(): Promise<void> {
+    if (await this.commands.redo()) {
+      this.afterHistoryChange();
+    }
+  }
+
+  private afterHistoryChange(): void {
+    this.closeOverlays();
+    this.docOpen.set(false);
+    this.store.ensureFocus();
   }
 
   switchMode(event: Event, mode: 'flow' | 'atlas'): void {
@@ -566,6 +609,18 @@ export class FlowReal implements OnInit {
       return;
     }
 
+    this.commands.record(
+      '停泊',
+      [
+        { op: 'deleteNode', id: node.id },
+        { op: 'removeEdge', id: edge.id },
+      ],
+      [
+        { op: 'restoreNode', id: node.id },
+        { op: 'addEdge', edge },
+      ],
+    );
+
     this.parkDraft.set('');
     this.parkOpen.set(false);
   }
@@ -580,7 +635,18 @@ export class FlowReal implements OnInit {
       return;
     }
 
-    await this.vault.apply([{ op: 'setNodeStatus', id, status: 'active' }], 'node.restore');
+    const result = await this.vault.apply(
+      [{ op: 'setNodeStatus', id, status: 'active' }],
+      'node.restore',
+    );
+
+    if (result) {
+      this.commands.record(
+        '恢复停泊',
+        [{ op: 'setNodeStatus', id, status: 'parked' }],
+        [{ op: 'setNodeStatus', id, status: 'active' }],
+      );
+    }
   }
 
   formatTime(iso: string): string {
@@ -664,6 +730,23 @@ export class FlowReal implements OnInit {
       return;
     }
 
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+
+      if (event.shiftKey) {
+        void this.redo();
+      } else {
+        void this.undo();
+      }
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      void this.redo();
+      return;
+    }
+
     if (event.key.toLowerCase() === 'd' && !event.metaKey && !event.ctrlKey) {
       this.toggleDoc();
       event.preventDefault();
@@ -728,6 +811,7 @@ export class FlowReal implements OnInit {
 
   private async afterVaultChange(): Promise<void> {
     this.closeOverlays();
+    this.commands.clear();
     this.store.afterVaultChange();
   }
 }
