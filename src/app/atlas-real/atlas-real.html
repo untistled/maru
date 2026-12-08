@@ -142,12 +142,61 @@
           <button type="button" class="atlas-camera-reset" (click)="clearLayout()">重排</button>
         </div>
 
+        <div class="atlas-minimap" (pointerdown)="onMinimapPointerDown($event)" aria-hidden="true">
+          @for (placed of placedNodes(); track placed.node.id) {
+            <span
+              class="atlas-mini-dot"
+              [class.parked]="placed.node.status === 'parked'"
+              [style.left.%]="placed.x"
+              [style.top.%]="placed.y"
+            ></span>
+          }
+          <span
+            class="atlas-mini-view"
+            [style.left.%]="viewport().x"
+            [style.top.%]="viewport().y"
+            [style.width.%]="viewport().width"
+            [style.height.%]="viewport().height"
+          ></span>
+        </div>
+
         @if (visibleNodes().length === 0) {
           <div class="atlas-empty">
             <p>这个镜头里没有节点。</p>
             <button type="button" class="atlas-btn" (click)="clearFilters()">清除筛选</button>
           </div>
         }
+
+        <div class="atlas-views">
+          <span class="tray-label">视图</span>
+          @for (view of savedViews(); track view.id) {
+            <span class="atlas-view">
+              <button type="button" class="chip" (click)="applyView(view)">{{ view.name }}</button>
+              <button
+                type="button"
+                class="atlas-view-remove"
+                (click)="removeView(view)"
+                title="删除视图"
+              >
+                ×
+              </button>
+            </span>
+          }
+          @if (saveViewOpen()) {
+            <input
+              #viewInput
+              class="atlas-view-input"
+              [value]="viewName()"
+              placeholder="视图名称"
+              aria-label="视图名称"
+              (input)="onViewNameInput($event)"
+              (keydown.enter)="saveView()"
+              (keydown.escape)="cancelSaveView(); $event.stopPropagation()"
+            />
+          } @else {
+            <button type="button" class="chip" (click)="openSaveView()">＋ 保存视图</button>
+          }
+        </div>
 
         <div class="filter-tray">
           <span class="tray-label">筛选</span>

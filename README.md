@@ -88,7 +88,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
 - [x] 21 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
-- [x] core 27 + export 2 + editor 8 + outline 10 + schema 5 + camera 5 + workbench 7 + demo 1 + shell 1 = 66 个前端单测。
+- [x] core 27 + export 2 + editor 8 + outline 10 + schema 5 + camera 7 + views 3 + workbench 7 + demo 1 + shell 1 = 71 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
 - [x] 线索 breadcrumb + 同层岔路下拉 + 返回。
 - [x] 关联节点创建（`relates` / `opposes` / `answers` / `cites`）。
@@ -112,7 +112,8 @@ bunx tauri build --bundles appimage,deb
 - [x] 块拖拽（整棵子树移动）与折叠（点击圆点 / `Mod-.`），折叠只隐藏、块仍在文档里。
 - [x] Atlas 相机：滚轮缩放（以光标为中心）、拖拽平移、适合窗口；相机存进 `graph.views`。
 - [x] Atlas 自由布局：拖动节点写入 `graph.nodes[id].position`；“重排”回到聚类。
-- [ ] Atlas 小地图 / 具名保存视图。
+- [x] Atlas 小地图：节点缩略点 + 当前视口框，点击/拖动即可跳转。
+- [x] 具名保存视图：保存当前镜头与相机，点击应用，可删除。
 - [x] 搜索结果直接跳到块：展开文档、滚动到块并短暂高亮。
 - [x] Markdown 导出：嵌套列表 + frontmatter，块引用原样保留。
 - [x] 外部编辑冲突提示：重新载入 / 保留本地。
@@ -166,7 +167,7 @@ bunx tauri dev
 - 底部线索：当前路径 breadcrumb + 同层岔路下拉 + 返回。
 - `D` / 文档按钮打开右侧 peek，嵌入同一个 DocumentEditor；`Esc` 关闭。
 - 默认入口就是真实 Flow；`?mockup=1` 打开静态视觉壳。
-- 还没做：Atlas 语义缩放/小地图/具名保存视图；搜索已能跳到块。
+- 还没做：Atlas 语义缩放/LOD；搜索已能跳到块。
 
 ![Real Flow](design/screenshots/flow-real.png)
 

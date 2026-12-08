@@ -86,6 +86,8 @@ export interface SavedView {
   name: string;
   filter: ViewFilter;
   camera?: Camera;
+  /** UI lenses stored verbatim so an OR of filters round-trips. */
+  lenses?: string[];
 }
 
 export interface GraphNodeMeta {

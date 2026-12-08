@@ -113,6 +113,95 @@
   font-size: 9.5px;
 }
 
+.atlas-minimap {
+  position: absolute;
+  top: 110px;
+  right: 28px;
+  z-index: 6;
+  width: 148px;
+  height: 100px;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  box-shadow: var(--shadow-sm);
+  cursor: crosshair;
+}
+
+.atlas-mini-dot {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.7;
+  transform: translate(-50%, -50%);
+}
+
+.atlas-mini-dot.parked {
+  background: var(--clay);
+}
+
+.atlas-mini-view {
+  position: absolute;
+  border: 1px solid var(--moss);
+  border-radius: 2px;
+  background: var(--moss-soft);
+  pointer-events: none;
+}
+
+.atlas-views {
+  position: absolute;
+  left: 28px;
+  bottom: 72px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 62vw;
+  padding: 5px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: var(--shadow-sm);
+}
+
+.atlas-view {
+  display: inline-flex;
+  align-items: center;
+}
+
+.atlas-view-remove {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.atlas-view-remove:hover {
+  color: var(--clay);
+}
+
+.atlas-view-input {
+  width: 110px;
+  padding: 3px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  outline: none;
+}
+
+.atlas-view-input:focus {
+  border-color: var(--moss);
+}
+
 .atlas-node-title {
   display: block;
   overflow-wrap: anywhere;
@@ -350,5 +439,17 @@
 @media (max-width: 1100px) {
   .atlas-inspector {
     width: 230px;
+  }
+}
+
+@media (max-width: 720px) {
+  .atlas-minimap {
+    display: none;
+  }
+
+  .atlas-views {
+    left: 14px;
+    bottom: 62px;
+    max-width: 82vw;
   }
 }

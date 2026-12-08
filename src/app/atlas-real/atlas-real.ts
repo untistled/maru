@@ -11,13 +11,24 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import type { Camera, NodeKind } from '../core/types';
+import type { Camera, NodeKind, SavedView } from '../core/types';
+import { createView, upsertView } from '../core/graph';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary } from '../services/vault.service';
 import { WorkbenchStore } from '../workbench/workbench.store';
-import { IDENTITY_CAMERA, clampWorldPosition, dragToWorld, panBy, zoomAt } from './atlas-camera';
+import { resolveLenses, toViewFilter, type AtlasLens } from './atlas-views';
+import {
+  IDENTITY_CAMERA,
+  centerOnWorld,
+  clampWorldPosition,
+  dragToWorld,
+  panBy,
+  visibleWorldRect,
+  worldPercentFromPoint,
+  zoomAt,
+  type StageSize,
+} from './atlas-camera';
 
-type AtlasFilter = 'question' | 'parked' | 'orphan' | 'recent';
 type ClusterKind = 'question' | 'thought' | 'source';
 
 interface ClusterBox {
@@ -78,14 +89,27 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('atlasStage')
   private stage?: ElementRef<HTMLElement>;
 
+  @ViewChild('viewInput')
+  private viewInput?: ElementRef<HTMLInputElement>;
+
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';
 
-  readonly filters = signal<AtlasFilter[]>([]);
+  readonly filters = signal<AtlasLens[]>([]);
   readonly selectedId = signal<string | null>(null);
   readonly camera = signal<Camera>({ ...IDENTITY_CAMERA });
   readonly panning = signal(false);
   readonly dragPosition = signal<{ id: string; x: number; y: number } | null>(null);
+  readonly stageSize = signal<StageSize>({ width: 1, height: 1 });
+  readonly saveViewOpen = signal(false);
+  readonly viewName = signal('');
+
+  readonly viewport = computed(() => visibleWorldRect(this.camera(), this.stageSize()));
+  readonly savedViews = computed(() =>
+    (this.vault.graph()?.views ?? []).filter((view) => view.id !== 'default'),
+  );
+
+  private resizeObserver?: ResizeObserver;
 
   readonly worldTransform = computed(
     () => `translate(${this.camera().x}px, ${this.camera().y}px) scale(${this.camera().scale})`,
@@ -276,12 +300,12 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
     const initial = params.get('filters');
 
     if (initial) {
-      const known: AtlasFilter[] = ['question', 'parked', 'orphan', 'recent'];
+      const known: AtlasLens[] = ['question', 'parked', 'orphan', 'recent'];
       this.filters.set(
         initial
           .split(',')
           .map((item) => item.trim())
-          .filter((item): item is AtlasFilter => known.includes(item as AtlasFilter)),
+          .filter((item): item is AtlasLens => known.includes(item as AtlasLens)),
       );
     }
 
@@ -302,10 +326,27 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.stage?.nativeElement.addEventListener('wheel', this.wheelHandler, { passive: false });
+
+    const element = this.stage?.nativeElement;
+    if (element) {
+      const rect = element.getBoundingClientRect();
+      this.stageSize.set({ width: rect.width, height: rect.height });
+
+      if (typeof ResizeObserver !== 'undefined') {
+        this.resizeObserver = new ResizeObserver((entries) => {
+          const box = entries[0]?.contentRect;
+          if (box) {
+            this.stageSize.set({ width: box.width, height: box.height });
+          }
+        });
+        this.resizeObserver.observe(element);
+      }
+    }
   }
 
   ngOnDestroy(): void {
     this.stage?.nativeElement.removeEventListener('wheel', this.wheelHandler);
+    this.resizeObserver?.disconnect();
 
     if (this.cameraTimer !== null) {
       window.clearTimeout(this.cameraTimer);
@@ -433,6 +474,94 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
     await this.vault.apply([{ op: 'setNodePosition', id, position }], 'atlas.layout');
   }
 
+  openSaveView(): void {
+    this.saveViewOpen.set(true);
+    this.viewName.set('');
+    window.setTimeout(() => this.viewInput?.nativeElement.focus(), 0);
+  }
+
+  onViewNameInput(event: Event): void {
+    this.viewName.set((event.target as HTMLInputElement).value);
+  }
+
+  cancelSaveView(): void {
+    this.saveViewOpen.set(false);
+    this.viewName.set('');
+  }
+
+  async saveView(): Promise<void> {
+    const graph = this.vault.graph();
+    if (!graph) {
+      return;
+    }
+
+    const name = this.viewName().trim() || `视图 ${this.savedViews().length + 1}`;
+    const view = createView(name, toViewFilter(this.filters()), this.camera());
+    view.lenses = [...this.filters()];
+
+    this.saveViewOpen.set(false);
+    this.viewName.set('');
+
+    await this.vault.apply(
+      [{ op: 'setViews', views: upsertView(graph, view).views }],
+      'atlas.view.save',
+    );
+  }
+
+  applyView(view: SavedView): void {
+    this.filters.set(resolveLenses(view));
+
+    if (view.camera) {
+      this.camera.set({ ...view.camera });
+    }
+
+    this.selectedId.set(null);
+    this.scheduleCameraSave();
+  }
+
+  async removeView(view: SavedView): Promise<void> {
+    const graph = this.vault.graph();
+    if (!graph) {
+      return;
+    }
+
+    const views = graph.views.filter((candidate) => candidate.id !== view.id);
+    await this.vault.apply([{ op: 'setViews', views }], 'atlas.view.remove');
+  }
+
+  onMinimapPointerDown(event: PointerEvent): void {
+    if (event.button !== 0) {
+      return;
+    }
+
+    const element = event.currentTarget as HTMLElement | null;
+    if (!element) {
+      return;
+    }
+
+    event.preventDefault();
+
+    const moveTo = (clientX: number, clientY: number): void => {
+      const rect = element.getBoundingClientRect();
+      const point = worldPercentFromPoint(clientX, clientY, rect);
+      this.camera.set(centerOnWorld(this.camera(), clampWorldPosition(point, 0), this.stageSize()));
+    };
+
+    moveTo(event.clientX, event.clientY);
+
+    const move = (moveEvent: PointerEvent): void => moveTo(moveEvent.clientX, moveEvent.clientY);
+    const stop = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      this.scheduleCameraSave();
+    };
+
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  }
+
   private onWheel(event: WheelEvent): void {
     if (!this.vault.manifest()) {
       return;
@@ -497,14 +626,14 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
     this.selectedId.set(null);
   }
 
-  toggleFilter(filter: AtlasFilter): void {
+  toggleFilter(filter: AtlasLens): void {
     const current = this.filters();
     this.filters.set(
       current.includes(filter) ? current.filter((item) => item !== filter) : [...current, filter],
     );
   }
 
-  hasFilter(filter: AtlasFilter): boolean {
+  hasFilter(filter: AtlasLens): boolean {
     return this.filters().includes(filter);
   }
 
@@ -572,7 +701,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
     return this.vault.nodes().filter((node) => node.status !== 'archived');
   }
 
-  private matches(node: NodeSummary, filter: AtlasFilter): boolean {
+  private matches(node: NodeSummary, filter: AtlasLens): boolean {
     switch (filter) {
       case 'question':
         return this.isOpenQuestion(node);

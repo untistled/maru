@@ -52,3 +52,48 @@ export function clampWorldPosition(
   const clamp = (value: number): number => Math.max(margin, Math.min(100 - margin, value));
   return { x: clamp(position.x), y: clamp(position.y) };
 }
+
+export interface StageSize {
+  width: number;
+  height: number;
+}
+
+/** The world rectangle currently visible on screen, in 0–100 percentages. */
+export function visibleWorldRect(
+  camera: Camera,
+  stage: StageSize,
+): { x: number; y: number; width: number; height: number } {
+  const x = stage.width > 0 ? (-camera.x / camera.scale / stage.width) * 100 : 0;
+  const y = stage.height > 0 ? (-camera.y / camera.scale / stage.height) * 100 : 0;
+
+  return {
+    x: x || 0,
+    y: y || 0,
+    width: 100 / camera.scale,
+    height: 100 / camera.scale,
+  };
+}
+
+/** Puts a world point (0–100) at the center of the stage without changing zoom. */
+export function centerOnWorld(
+  camera: Camera,
+  point: { x: number; y: number },
+  stage: StageSize,
+): Camera {
+  return {
+    ...camera,
+    x: stage.width / 2 - (point.x / 100) * stage.width * camera.scale,
+    y: stage.height / 2 - (point.y / 100) * stage.height * camera.scale,
+  };
+}
+
+export function worldPercentFromPoint(
+  clientX: number,
+  clientY: number,
+  rect: { left: number; top: number; width: number; height: number },
+): { x: number; y: number } {
+  return {
+    x: rect.width > 0 ? ((clientX - rect.left) / rect.width) * 100 : 0,
+    y: rect.height > 0 ? ((clientY - rect.top) / rect.height) * 100 : 0,
+  };
+}
