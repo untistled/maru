@@ -41,6 +41,8 @@ export interface SyncJournalEntry {
   kind: SyncEntryKind;
   hash: string;
   data: string;
+  /** Filled from the log filename when parsing a pulled chunk. */
+  sourceDevice?: string;
 }
 
 export interface SyncAppendResult {
@@ -217,6 +219,83 @@ export class SyncTransport {
     }
   }
 
+  async putBlob(hash: string, data: Uint8Array): Promise<boolean> {
+    const dir = this.syncDir();
+
+    if (!this.isTauri || !dir) {
+      return false;
+    }
+
+    try {
+      return await invoke<boolean>('sync_blob_put', {
+        syncDir: dir,
+        hash,
+        data: bytesToBase64(data),
+      });
+    } catch (error) {
+      this.lastError.set(String(error));
+      return false;
+    }
+  }
+
+  async getBlob(hash: string): Promise<Uint8Array | null> {
+    const dir = this.syncDir();
+
+    if (!this.isTauri || !dir) {
+      return null;
+    }
+
+    try {
+      const encoded = await invoke<string | null>('sync_blob_get', {
+        syncDir: dir,
+        hash,
+      });
+      return encoded ? base64ToBytes(encoded) : null;
+    } catch (error) {
+      this.lastError.set(String(error));
+      return null;
+    }
+  }
+
+  async joinVault(vaultId: string): Promise<boolean> {
+    const dir = this.syncDir();
+    const identity = await this.ensureIdentity();
+
+    if (!this.isTauri || !dir || !identity) {
+      return false;
+    }
+
+    try {
+      await invoke<void>('sync_join', {
+        syncDir: dir,
+        vaultId,
+        deviceId: identity.deviceId,
+      });
+      this.resetIdentity();
+      return true;
+    } catch (error) {
+      this.lastError.set(String(error));
+      return false;
+    }
+  }
+
+  async reset(): Promise<boolean> {
+    const identity = await this.ensureIdentity();
+
+    if (!this.isTauri || !identity) {
+      return false;
+    }
+
+    try {
+      await invoke<void>('sync_reset', { deviceId: identity.deviceId });
+      await this.refreshStatus();
+      return true;
+    } catch (error) {
+      this.lastError.set(String(error));
+      return false;
+    }
+  }
+
   async compact(force = false): Promise<SyncCompactResult | null> {
     const identity = await this.ensureIdentity();
 
@@ -294,6 +373,7 @@ export class SyncTransport {
 
   parseChunk(chunk: SyncChunk): SyncJournalEntry[] {
     const entries: SyncJournalEntry[] = [];
+    const sourceDevice = chunk.deviceId.split('-g')[0];
 
     for (const line of chunk.data.split('\n')) {
       if (!line.trim()) {
@@ -314,7 +394,7 @@ export class SyncTransport {
         ) {
           try {
             base64ToBytes(value.data);
-            entries.push(value);
+            entries.push({ ...value, sourceDevice });
           } catch {
             // A corrupted line should not wedge the whole log.
           }

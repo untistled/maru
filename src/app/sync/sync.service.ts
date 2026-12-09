@@ -83,6 +83,18 @@ export class SyncService {
     }
   }
 
+  async joinExisting(vaultId: string): Promise<boolean> {
+    if (!(await this.transport.joinVault(vaultId))) {
+      return false;
+    }
+
+    await this.transport.ensureIdentity();
+    await this.vault.reloadAfterJoin();
+    await this.transport.refreshStatus();
+    await this.runCycle();
+    return true;
+  }
+
   async compactNow(): Promise<SyncCompactResult | null> {
     await this.ready;
     await this.vault.flushForSync();

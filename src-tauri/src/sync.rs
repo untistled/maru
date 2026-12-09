@@ -22,6 +22,7 @@ const MAX_HASHES: usize = 512;
 const COMPACT_THRESHOLD_BYTES: u64 = 256 * 1024;
 const COMPACT_MIN_ENTRIES: u64 = 64;
 const YJS_DIR: &str = ".maru/yjs";
+const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024;
 
 static ID_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -874,6 +875,124 @@ pub(crate) fn ack_offsets_at(root: &Path, acks: &[SyncAck]) -> Result<(), String
     write_state_at(root, &state)
 }
 
+pub(crate) fn valid_blob_hash(hash: &str) -> bool {
+    hash.len() >= 8
+        && hash.len() <= 128
+        && hash
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+}
+
+pub(crate) fn put_blob_at(
+    root: &Path,
+    target_dir: &Path,
+    hash: &str,
+    data: &str,
+) -> Result<bool, String> {
+    if !valid_blob_hash(hash) {
+        return Err(format!("Invalid blob hash: {hash}"));
+    }
+
+    let bytes = BASE64
+        .decode(data.as_bytes())
+        .map_err(|error| format!("Invalid blob payload: {error}"))?;
+
+    if bytes.len() > MAX_BLOB_BYTES {
+        return Err("Blob is too large".to_string());
+    }
+
+    let vault_id = ensure_vault_id_at(root)?;
+    let directory = target_dir.join(vault_id).join("blobs");
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let path = directory.join(hash);
+
+    if path.exists() {
+        return Ok(false);
+    }
+
+    atomic_write(&path, &bytes)?;
+    Ok(true)
+}
+
+pub(crate) fn get_blob_at(
+    root: &Path,
+    target_dir: &Path,
+    hash: &str,
+) -> Result<Option<String>, String> {
+    if !valid_blob_hash(hash) {
+        return Err(format!("Invalid blob hash: {hash}"));
+    }
+
+    let vault_id = ensure_vault_id_at(root)?;
+    let path = target_dir.join(vault_id).join("blobs").join(hash);
+
+    match fs::read(path) {
+        Ok(bytes) => Ok(Some(BASE64.encode(bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+pub(crate) fn join_vault_at(
+    root: &Path,
+    target_dir: &Path,
+    vault_id: &str,
+    device_id: &str,
+) -> Result<(), String> {
+    if !valid_id(vault_id) {
+        return Err(format!("Invalid vault id: {vault_id}"));
+    }
+
+    if !crate::vault::list_node_ids_at(root)?.is_empty() {
+        return Err("Only an empty vault can join an existing sync vault".to_string());
+    }
+
+    if !target_dir.join(vault_id).join("updates").exists() {
+        return Err(format!("Sync vault not found: {vault_id}"));
+    }
+
+    let path = meta_path(root);
+    let mut meta = read_json(&path).unwrap_or_else(|_| json!({ "version": 1 }));
+    meta["vaultId"] = Value::String(vault_id.to_string());
+    atomic_write(
+        &path,
+        &serde_json::to_vec_pretty(&meta).map_err(|error| error.to_string())?,
+    )?;
+
+    let yjs = root.join(YJS_DIR);
+
+    if yjs.exists() {
+        for entry in fs::read_dir(&yjs).map_err(|error| error.to_string())? {
+            let path = entry.map_err(|error| error.to_string())?.path();
+
+            if path.extension().and_then(|value| value.to_str()) == Some("bin") {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+
+    atomic_write(&outbox_path(root, device_id)?, b"")?;
+    write_state_at(
+        root,
+        &SyncState {
+            device_id: device_id.to_string(),
+            ..SyncState::default()
+        },
+    )
+}
+
+pub(crate) fn reset_sync_at(root: &Path, device_id: &str) -> Result<(), String> {
+    let current = read_state_for(root, device_id);
+    let state = SyncState {
+        device_id: device_id.to_string(),
+        shared_generation: current.shared_generation,
+        ..SyncState::default()
+    };
+
+    atomic_write(&outbox_path(root, device_id)?, b"")?;
+    write_state_at(root, &state)
+}
+
 pub(crate) fn status_at(root: &Path, device_id: &str) -> Result<SyncStatus, String> {
     let state = read_state_for(root, device_id);
     Ok(SyncStatus {
@@ -963,6 +1082,44 @@ pub fn sync_compact(
     let target = sync_dir.as_deref().map(Path::new);
 
     compact_sync_at(&root, target, &device_id, force.unwrap_or(false))
+}
+
+#[tauri::command]
+pub fn sync_reset(device_id: String, state: State<'_, VaultState>) -> Result<(), String> {
+    let root = active_root(&state)?;
+    reset_sync_at(&root, &device_id)
+}
+
+#[tauri::command]
+pub fn sync_join(
+    sync_dir: String,
+    vault_id: String,
+    device_id: String,
+    state: State<'_, VaultState>,
+) -> Result<(), String> {
+    let root = active_root(&state)?;
+    join_vault_at(&root, Path::new(&sync_dir), &vault_id, &device_id)
+}
+
+#[tauri::command]
+pub fn sync_blob_put(
+    sync_dir: String,
+    hash: String,
+    data: String,
+    state: State<'_, VaultState>,
+) -> Result<bool, String> {
+    let root = active_root(&state)?;
+    put_blob_at(&root, Path::new(&sync_dir), &hash, &data)
+}
+
+#[tauri::command]
+pub fn sync_blob_get(
+    sync_dir: String,
+    hash: String,
+    state: State<'_, VaultState>,
+) -> Result<Option<String>, String> {
+    let root = active_root(&state)?;
+    get_blob_at(&root, Path::new(&sync_dir), &hash)
 }
 
 #[cfg(test)]
@@ -1245,6 +1402,73 @@ mod tests {
                 .contains("\"seq\":1")
         );
         assert_eq!(read_state_at(&root).shared_generation, 3);
+    }
+
+    #[test]
+    fn resets_the_outbox_without_forgetting_the_generation() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let device = test_device();
+
+        append_update_at(&root, "meta", "update", &base64(b"one"), &device).unwrap();
+        let mut state = read_state_at(&root);
+        state.shared_generation = 4;
+        state.offsets.insert("remote".to_string(), 9);
+        write_state_at(&root, &state).unwrap();
+
+        reset_sync_at(&root, &device).unwrap();
+
+        let reset = read_state_at(&root);
+        assert_eq!(reset.local_seq, 0);
+        assert_eq!(reset.pushed_seq, 0);
+        assert_eq!(reset.shared_generation, 4);
+        assert!(reset.offsets.is_empty());
+        assert_eq!(
+            fs::read_to_string(outbox_path(&root, &device).unwrap()).unwrap(),
+            ""
+        );
+    }
+
+    #[test]
+    fn round_trips_attachment_blobs() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let target = temp.path().join("sync");
+        let hash = "abc123def456";
+
+        assert!(put_blob_at(&root, &target, hash, &base64(b"blob-bytes")).unwrap());
+        assert!(!put_blob_at(&root, &target, hash, &base64(b"blob-bytes")).unwrap());
+        assert_eq!(
+            get_blob_at(&root, &target, hash).unwrap(),
+            Some(base64(b"blob-bytes"))
+        );
+        assert!(put_blob_at(&root, &target, "../evil", &base64(b"x")).is_err());
+        assert_eq!(get_blob_at(&root, &target, "missing123").unwrap(), None);
+    }
+
+    #[test]
+    fn joins_an_empty_vault_into_an_existing_sync_vault() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("local")).unwrap();
+        let remote = create_vault_at(&temp.path().join("remote")).unwrap();
+        let vault_id = ensure_vault_id_at(&remote).unwrap();
+        let target = temp.path().join("sync");
+        fs::create_dir_all(target.join(&vault_id).join("updates")).unwrap();
+        let device = test_device();
+
+        write_yjs(&root, "meta", b"local-empty-meta");
+        append_update_at(&root, "meta", "update", &base64(b"old"), &device).unwrap();
+
+        join_vault_at(&root, &target, &vault_id, &device).unwrap();
+
+        assert_eq!(read_json(&meta_path(&root)).unwrap()["vaultId"], vault_id);
+        assert!(!root.join(YJS_DIR).join("meta.bin").exists());
+        assert_eq!(read_state_at(&root).local_seq, 0);
+        assert_eq!(
+            fs::read_to_string(outbox_path(&root, &device).unwrap()).unwrap(),
+            ""
+        );
+        assert!(join_vault_at(&root, &target, &vault_id, &device).is_ok());
     }
 
     #[test]

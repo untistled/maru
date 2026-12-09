@@ -240,6 +240,23 @@ function fieldDefaults(nodeId: string): MetaNode {
   };
 }
 
+/** Newest timestamp in any register, used to advance the hybrid clock. */
+export function latestMetaAt(doc: Y.Doc): string {
+  let latest = '';
+
+  for (const mapName of [FIELDS, EDGES, POSITIONS]) {
+    for (const raw of doc.getMap<{ at?: unknown }>(mapName).values()) {
+      const at = raw && typeof raw === 'object' && typeof raw.at === 'string' ? raw.at : '';
+
+      if (at > latest) {
+        latest = at;
+      }
+    }
+  }
+
+  return latest;
+}
+
 export function readMeta(doc: Y.Doc): MetaSnapshot {
   const nodes = new Map<string, MetaNode>();
   const edges = new Map<string, Edge>();

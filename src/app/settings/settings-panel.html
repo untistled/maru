@@ -80,6 +80,10 @@
             <span class="settings-count">{{ shortId(sync.identity()?.deviceId) }}</span>
           </li>
           <li>
+            <span class="settings-date">Vault ID</span>
+            <span class="settings-count sync-id">{{ sync.identity()?.vaultId ?? '—' }}</span>
+          </li>
+          <li>
             <span class="settings-date">待推送</span>
             <span class="settings-count">{{ sync.status()?.pending ?? 0 }} 条</span>
           </li>
@@ -103,6 +107,24 @@
             </span>
           </li>
         </ul>
+
+        @if (vault.root() && vault.nodes().length === 0) {
+          <div class="settings-row">
+            <div>
+              <div>加入现有 Vault</div>
+              <p>输入另一台设备设置里显示的 Vault ID；只允许加入空 vault。</p>
+            </div>
+            <input
+              class="settings-input"
+              [value]="joinVaultId()"
+              placeholder="01J…"
+              aria-label="要加入的 Vault ID"
+              (input)="joinVaultId.set($any($event.target).value)"
+            />
+            <button type="button" class="settings-link" (click)="joinExistingVault()">加入</button>
+          </div>
+        }
+
         <div class="settings-row">
           <button type="button" class="settings-link" (click)="chooseSyncDir()">更换文件夹</button>
           <button type="button" class="settings-link" (click)="disableSync()">停止同步</button>

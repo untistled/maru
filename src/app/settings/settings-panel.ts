@@ -24,6 +24,7 @@ export class SettingsPanel {
   readonly status = signal('');
   readonly confirmRestore = signal<string | null>(null);
   readonly confirmPurge = signal(false);
+  readonly joinVaultId = signal('');
 
   constructor() {
     effect(() => {
@@ -112,6 +113,22 @@ export class SettingsPanel {
   disableSync(): void {
     this.sync.disable();
     this.status.set('已停止同步；本地 outbox 会保留');
+  }
+
+  async joinExistingVault(): Promise<void> {
+    const id = this.joinVaultId().trim();
+
+    if (!id) {
+      this.status.set('请输入另一台设备上的 Vault ID');
+      return;
+    }
+
+    const joined = await this.sync.joinExisting(id);
+
+    if (joined) {
+      this.joinVaultId.set('');
+      this.status.set('已加入同步 Vault');
+    }
   }
 
   async toggleNativeTitlebar(): Promise<void> {

@@ -29,6 +29,7 @@ import {
   createMetaDoc,
   diffMeta,
   isMetaDocEmpty,
+  latestMetaAt,
   nodeFields,
   readMeta,
   seedMetaDoc,
@@ -45,6 +46,13 @@ import {
   type SyncEntryKind,
   type SyncJournalEntry,
 } from '../sync/sync-transport.service';
+import { MetaClock } from '../sync/meta-clock';
+import {
+  isNewerStamp,
+  loadSnapshotStamps,
+  saveSnapshotStamps,
+  type SnapshotStamp,
+} from '../sync/snapshot-stamp';
 
 export interface NodeSummary {
   id: string;
@@ -170,6 +178,8 @@ export class VaultService {
   private metaDirty = false;
   private nodeDocs = new Set<string>();
   private nodeLocks = new Map<string, Promise<void>>();
+  private readonly snapshotStamps = loadSnapshotStamps();
+  private readonly metaClock = new MetaClock();
 
   constructor() {
     if (this.isTauri) {
@@ -305,7 +315,7 @@ export class VaultService {
     }
 
     const meta = await this.ensureMetaDoc();
-    const at = nowIso();
+    const at = this.metaClock.next();
     const deviceId = this.transport.identity()?.deviceId ?? 'local-device';
     const prepared: VaultOp[] = [];
     const snapshots: { name: string; data: string }[] = [];
@@ -522,6 +532,9 @@ export class VaultService {
     if (ok) {
       this.resetMetaDoc();
       await this.refresh();
+      await this.transport.flush();
+      await this.transport.reset();
+      await this.publishVaultSnapshots();
     }
 
     return ok;
@@ -540,6 +553,8 @@ export class VaultService {
       await this.writeYjs(META_DOC, new Uint8Array());
       this.resetMetaDoc();
       await this.refresh();
+      await this.transport.flush();
+      await this.transport.reset();
     }
 
     return count;
@@ -600,6 +615,13 @@ export class VaultService {
 
     const hits = await this.run(() => invoke<BlockHit[]>('search_blocks', { query, limit }));
     return hits ?? [];
+  }
+
+  /** Re-reads the vault after `vaultId` changed during a sync join. */
+  async reloadAfterJoin(): Promise<void> {
+    this.resetMetaDoc();
+    await this.refresh();
+    await this.prepareSync();
   }
 
   /** Makes `.bin` files current before the transport checkpoints them. */
@@ -692,12 +714,53 @@ export class VaultService {
     await this.transport.enqueue(name, 'seed', bytes);
   }
 
+  /** Re-publishes the restored projection as replacement snapshots. */
+  private async publishVaultSnapshots(): Promise<void> {
+    const meta = await this.ensureMetaDoc();
+
+    if (meta) {
+      await this.persistMetaNow();
+      await this.publishYjsSnapshot(META_DOC, Y.encodeStateAsUpdate(meta));
+    }
+
+    for (const id of await this.listNodeIds()) {
+      let bytes = await this.readYjs(id);
+
+      if (!bytes || bytes.length === 0) {
+        const node = await this.readNode(id);
+
+        if (!node) {
+          continue;
+        }
+
+        const doc = yDocFromNode(node);
+        bytes = Y.encodeStateAsUpdate(doc);
+        doc.destroy();
+        await this.writeYjs(id, bytes);
+      }
+
+      await this.publishYjsSnapshot(id, bytes);
+    }
+  }
+
   async publishYjsSnapshot(name: string, bytes: Uint8Array): Promise<void> {
     if (!name || bytes.length === 0) {
       return;
     }
 
+    if (name !== META_DOC) {
+      this.recordSnapshotStamp(name, {
+        at: this.metaClock.next(),
+        device: this.transport.identity()?.deviceId ?? 'local-device',
+      });
+    }
+
     await this.transport.enqueue(name, 'snapshot', bytes);
+  }
+
+  private recordSnapshotStamp(name: string, stamp: SnapshotStamp): void {
+    this.snapshotStamps.set(name, stamp);
+    saveSnapshotStamps(this.snapshotStamps);
   }
 
   /** Applies one line from another device's log. */
@@ -714,9 +777,13 @@ export class VaultService {
     }
 
     const previous = this.nodeLocks.get(entry.doc) ?? Promise.resolve();
+    const stamp: SnapshotStamp = {
+      at: entry.at,
+      device: entry.sourceDevice ?? '',
+    };
     const next = previous
       .catch(() => undefined)
-      .then(() => this.applyRemoteNode(entry.doc, data, entry.kind));
+      .then(() => this.applyRemoteNode(entry.doc, data, entry.kind, stamp));
 
     this.nodeLocks.set(entry.doc, next);
     const release = (): void => {
@@ -794,6 +861,7 @@ export class VaultService {
     }
 
     this.metaDoc = doc;
+    this.metaClock.observe(latestMetaAt(doc));
     doc.on('update', (update, origin) => {
       if (origin === META_REMOTE_ORIGIN || origin === META_SEED_ORIGIN) {
         return;
@@ -914,6 +982,7 @@ export class VaultService {
     const before = readMeta(doc);
     Y.applyUpdate(doc, update, META_REMOTE_ORIGIN);
     const after = readMeta(doc);
+    this.metaClock.observe(latestMetaAt(doc));
     const diff = diffMeta(before, after);
 
     await this.persistMetaNow();
@@ -925,6 +994,7 @@ export class VaultService {
     id: string,
     update: Uint8Array,
     kind: SyncEntryKind,
+    source: SnapshotStamp,
   ): Promise<void> {
     const meta = await this.ensureMetaDoc();
     const metaNode = meta ? readMeta(meta).nodes.get(id) : undefined;
@@ -932,9 +1002,16 @@ export class VaultService {
     const doc = new Y.Doc();
 
     if (kind === 'snapshot') {
+      if (!isNewerStamp(source, this.snapshotStamps.get(id))) {
+        doc.destroy();
+        return;
+      }
+
+      this.metaClock.observe(source.at);
       await this.writeYjs(id, update);
       Y.applyUpdate(doc, update);
       this.nodeDocs.add(id);
+      this.recordSnapshotStamp(id, source);
     } else {
       const bytes = await this.readYjs(id);
 
@@ -994,7 +1071,7 @@ export class VaultService {
           this.transport.identity()?.deviceId ?? 'local-device',
           node.id,
           nodeFields(node),
-          node.updatedAt || nowIso(),
+          this.metaClock.next(),
         );
         added = true;
       }
