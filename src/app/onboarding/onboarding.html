@@ -1,0 +1,132 @@
+@if (onboarding.open()) {
+  <div class="onboarding-scrim" (pointerdown)="onboarding.skip()"></div>
+
+  <section
+    #panel
+    class="onboarding"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="onboarding-title"
+    tabindex="-1"
+  >
+    <header class="onboarding-head">
+      <div>
+        <div class="onboarding-kicker">MARU / 第一次使用</div>
+        <h2 id="onboarding-title">把想法连起来，而不是收藏起来</h2>
+      </div>
+      <button type="button" class="onboarding-skip" (click)="onboarding.skip()">跳过</button>
+    </header>
+
+    <div class="onboarding-body">
+      <section class="onboarding-block onboarding-block-wide">
+        <h3>两个视图</h3>
+        <div class="onboarding-views">
+          <div>
+            <span class="onboarding-tag">FLOW</span>
+            <p>只看当前节点和它的直接邻居。沿着一条线索继续想，不被全图打扰。</p>
+          </div>
+          <div>
+            <span class="onboarding-tag">ATLAS</span>
+            <p>全景、搜索和整理。所有“整理态”的操作都留在这里。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="onboarding-block">
+        <h3>快捷键</h3>
+        <dl class="onboarding-keys">
+          <div>
+            <dt>Enter</dt>
+            <dd>新建子节点</dd>
+          </div>
+          <div>
+            <dt>Ctrl + Enter</dt>
+            <dd>新建关联</dd>
+          </div>
+          <div>
+            <dt>P</dt>
+            <dd>停泊一个念头</dd>
+          </div>
+          <div>
+            <dt>D</dt>
+            <dd>打开 / 关闭文档</dd>
+          </div>
+          <div>
+            <dt>Ctrl + K</dt>
+            <dd>搜索节点与块</dd>
+          </div>
+          <div>
+            <dt>Alt + ← / →</dt>
+            <dd>线索前进后退</dd>
+          </div>
+          <div>
+            <dt>Shift + F10</dt>
+            <dd>打开节点菜单</dd>
+          </div>
+          <div>
+            <dt>Esc</dt>
+            <dd>关闭当前浮层</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="onboarding-block">
+        <h3>同步文件夹</h3>
+        <p>Vault 是你选择的一个普通文件夹，Maru 不接管云端。</p>
+        <ul>
+          <li>同步时另选一个 Dropbox / iCloud / Syncthing 文件夹。</li>
+          <li>每台设备选择同一个同步文件夹；Maru 只写追加日志。</li>
+          <li>不要把 Vault 本身放进同步文件夹，避免两份写入互相覆盖。</li>
+        </ul>
+      </section>
+    </div>
+
+    <footer class="onboarding-foot">
+      @if (exampleError()) {
+        <p class="onboarding-error">{{ exampleError() }}</p>
+      }
+      <div class="onboarding-foot-row">
+        <div class="onboarding-theme-row" title="也可以随时在设置里切换">
+          <span class="onboarding-foot-label">主题</span>
+          <div class="onboarding-themes">
+            <button
+              type="button"
+              class="onboarding-theme"
+              [class.active]="theme.theme() === 'paper'"
+              [attr.aria-pressed]="theme.theme() === 'paper'"
+              (click)="chooseTheme('paper')"
+            >
+              <span class="onboarding-swatch paper"></span>
+              <span>纸</span>
+            </button>
+            <button
+              type="button"
+              class="onboarding-theme"
+              [class.active]="theme.theme() === 'ink'"
+              [attr.aria-pressed]="theme.theme() === 'ink'"
+              (click)="chooseTheme('ink')"
+            >
+              <span class="onboarding-swatch ink"></span>
+              <span>墨</span>
+            </button>
+          </div>
+        </div>
+        <div class="onboarding-actions">
+          @if (vault.isTauri) {
+            <button
+              type="button"
+              class="onboarding-btn"
+              [disabled]="creatingExample()"
+              (click)="createExample()"
+            >
+              {{ creatingExample() ? '正在创建…' : '试用示例 Vault' }}
+            </button>
+          }
+          <button type="button" class="onboarding-btn primary" (click)="onboarding.finish()">
+            开始使用
+          </button>
+        </div>
+      </div>
+    </footer>
+  </section>
+}

@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   HostListener,
+  OnInit,
   ViewChild,
   inject,
   signal,
@@ -12,6 +13,8 @@ import { CanvasSpike } from './canvas-spike/canvas-spike';
 import { EditorSpike } from './editor-spike/editor-spike';
 import { FlowReal } from './flow-real/flow-real';
 import { initMaruMockup } from './maru-mockup';
+import { Onboarding } from './onboarding/onboarding';
+import { OnboardingService } from './onboarding/onboarding.service';
 import { VaultSpike } from './vault-spike/vault-spike';
 import { VaultService } from './services/vault.service';
 import { GlobalSearch } from './search/global-search';
@@ -32,16 +35,18 @@ import { WorkbenchStore } from './workbench/workbench.store';
     VaultSpike,
     GlobalSearch,
     NodeMenu,
+    Onboarding,
     SettingsPanel,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
-export class App implements AfterViewInit {
+export class App implements AfterViewInit, OnInit {
   readonly store = inject(WorkbenchStore);
   readonly vault = inject(VaultService);
   readonly capture = inject(CaptureService);
   readonly search = inject(SearchService);
+  readonly onboarding = inject(OnboardingService);
   // Instantiated for its side effect: it owns the polling timer and transport.
   private readonly sync = inject(SyncService);
 
@@ -58,6 +63,12 @@ export class App implements AfterViewInit {
       new URLSearchParams(window.location.search).get('still') === '1'
     ) {
       document.body.classList.add('still');
+    }
+  }
+
+  ngOnInit(): void {
+    if (!this.spike() && !this.mockup()) {
+      this.onboarding.maybeAutoOpen();
     }
   }
 

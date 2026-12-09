@@ -136,6 +136,33 @@
   gap: 12px;
 }
 
+.settings-themes {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.settings-theme {
+  padding: 4px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.settings-theme:hover {
+  background: var(--surface-2);
+}
+
+.settings-theme.active {
+  border-color: var(--moss);
+  background: var(--moss-soft);
+  color: var(--ink);
+}
+
 .settings-input {
   width: 150px;
   padding: 4px 7px;

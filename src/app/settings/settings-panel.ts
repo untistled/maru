@@ -1,5 +1,7 @@
 import { Component, effect, inject, signal } from '@angular/core';
 import { WindowChrome } from '../chrome/window-chrome';
+import { OnboardingService } from '../onboarding/onboarding.service';
+import { ThemeService, type Theme } from '../onboarding/theme.service';
 import { VaultService, type SnapshotInfo } from '../services/vault.service';
 import { SyncService } from '../sync/sync.service';
 import { HistoryService } from '../workbench/history.service';
@@ -16,6 +18,8 @@ export class SettingsPanel {
   readonly settings = inject(SettingsService);
   readonly sync = inject(SyncService);
   readonly chrome = inject(WindowChrome);
+  readonly onboarding = inject(OnboardingService);
+  readonly theme = inject(ThemeService);
 
   private readonly store = inject(WorkbenchStore);
   private readonly commands = inject(HistoryService);
@@ -77,6 +81,15 @@ export class SettingsPanel {
     this.commands.clear();
     this.store.afterVaultChange();
     this.status.set(count ? `已清理 ${count} 个节点` : '没有可清理的节点');
+  }
+
+  chooseTheme(theme: Theme): void {
+    this.theme.set(theme);
+  }
+
+  openGuide(): void {
+    this.settings.close();
+    this.onboarding.openGuide();
   }
 
   async chooseSyncDir(): Promise<void> {

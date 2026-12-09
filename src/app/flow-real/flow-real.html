@@ -172,7 +172,7 @@
     } @else if (!vault.manifest()) {
       <div class="flow-welcome">
         <div class="flow-welcome-card">
-          <div class="flow-welcome-kicker">MARU / M1</div>
+          <div class="flow-welcome-kicker">MARU / 开始</div>
           <h1>打开或创建一个 Vault</h1>
           <p>
             Vault 是普通文件夹：<code>nodes/*.json</code> + <code>graph.json</code> +
@@ -183,7 +183,11 @@
               打开 Vault
             </button>
             <button type="button" class="flow-btn" (click)="createVault()">创建 Vault</button>
+            <button type="button" class="flow-btn" (click)="onboarding.openGuide()">
+              使用引导
+            </button>
           </div>
+          <p class="flow-welcome-hint">第一次使用？可以先看 30 秒引导，示例 Vault 也在里面。</p>
         </div>
       </div>
     } @else if (!focusSummary()) {
@@ -195,6 +199,9 @@
           <div class="flow-welcome-actions">
             <button type="button" class="flow-btn flow-btn-primary" (click)="newThought()">
               新建第一个想法
+            </button>
+            <button type="button" class="flow-btn" (click)="onboarding.openGuide()">
+              使用引导
             </button>
           </div>
         </div>

@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 109 个单测（core 27 + import 6 + base64 1 + yjs 5 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 6 + atlas 2 + sync 11 + demo 1 + 壳 1），Rust 44 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
+- 前端 115 个单测（core 27 + import 6 + base64 1 + yjs 5 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 6 + atlas 2 + onboarding 6 + sync 11 + demo 1 + 壳 1），Rust 44 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（yjs、sync、journal、index.sqlite、backups、vault.json）。
 
@@ -111,8 +111,8 @@
 5. **发布准备（进行中）**：打包签名、自动更新、引导、性能与无障碍、reduced motion。
    - 已完成：Windows NSIS 本地 release 构建（`Maru_0.1.0_x64-setup.exe`，当前用户安装、中英双语、禁止降级）；Linux deb / AppImage 与 bundle 元数据已配置；发布与回滚流程见 `docs/release.md`。
    - 待做：Windows / macOS 代码签名与公证（当前安装包 `NotSigned`）；Tauri updater 的密钥、更新源和升级演练。
-   - 待做：首次引导（空状态、示例 Vault、快捷键、同步目录说明、主题入口）。
-   - 待做：大 Vault 性能基准、NVDA / VoiceOver 走查、reduced motion 收口。
+   - 已完成：首次引导（两视图、快捷键、同步文件夹、主题、示例 Vault）、设置里的主题与引导入口、`prefers-reduced-motion`。
+   - 待做：大 Vault 性能基准、NVDA / VoiceOver 走查。
 
 ## 不变量
 

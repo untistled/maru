@@ -14,6 +14,7 @@ import {
 import { WindowChrome } from '../chrome/window-chrome';
 import { WindowControls } from '../chrome/window-controls';
 import type { Camera, NodeKind, SavedView } from '../core/types';
+import { OnboardingService } from '../onboarding/onboarding.service';
 import { SearchService } from '../search/search.service';
 import { createView, upsertView } from '../core/graph';
 import { demoManifest } from '../services/demo-vault';
@@ -98,6 +99,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   readonly chrome = inject(WindowChrome);
   readonly search = inject(SearchService);
   readonly nodeMenu = inject(NodeMenuService);
+  readonly onboarding = inject(OnboardingService);
 
   @ViewChild('atlasStage')
   private stage?: ElementRef<HTMLElement>;

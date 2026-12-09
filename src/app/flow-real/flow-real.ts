@@ -19,6 +19,7 @@ import { ensureUniqueNodeId, jsonToNode, markdownToNode } from '../core/import';
 import { toNodeFile } from '../core/serialization';
 import type { Edge, EdgeType } from '../core/types';
 import { DocumentEditor } from '../editor/document-editor';
+import { OnboardingService } from '../onboarding/onboarding.service';
 import { SearchService } from '../search/search.service';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary, type SearchHit } from '../services/vault.service';
@@ -47,6 +48,7 @@ export class FlowReal implements OnInit {
   readonly chrome = inject(WindowChrome);
   readonly search = inject(SearchService);
   readonly nodeMenu = inject(NodeMenuService);
+  readonly onboarding = inject(OnboardingService);
 
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';

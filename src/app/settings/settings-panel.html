@@ -19,6 +19,39 @@
 
     <div class="settings-section">
       <div class="settings-section-head">
+        <h3>外观与引导</h3>
+        <button type="button" class="settings-link" (click)="openGuide()">打开使用引导</button>
+      </div>
+      <div class="settings-row">
+        <div>
+          <div>主题</div>
+          <p>纸色适合白天，墨色适合夜间。选择保存在本机。</p>
+        </div>
+        <div class="settings-themes">
+          <button
+            type="button"
+            class="settings-theme"
+            [class.active]="theme.theme() === 'paper'"
+            [attr.aria-pressed]="theme.theme() === 'paper'"
+            (click)="chooseTheme('paper')"
+          >
+            纸
+          </button>
+          <button
+            type="button"
+            class="settings-theme"
+            [class.active]="theme.theme() === 'ink'"
+            [attr.aria-pressed]="theme.theme() === 'ink'"
+            (click)="chooseTheme('ink')"
+          >
+            墨
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-section-head">
         <h3>备份</h3>
         <button type="button" class="settings-link" (click)="snapshotNow()">立即备份</button>
       </div>

@@ -2098,3 +2098,22 @@ body.maru-dragging .maru-block {
   min-height: 360px;
   outline: none;
 }
+
+/* Respect the system preference; the enso does not draw itself in this mode. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-delay: 0ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .enso-ring path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

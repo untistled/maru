@@ -241,7 +241,7 @@ export class VaultService {
     }
   }
 
-  async createVault(): Promise<void> {
+  async createVault(title = '选择 Maru Vault 文件夹'): Promise<void> {
     if (!this.isTauri) {
       return;
     }
@@ -249,7 +249,7 @@ export class VaultService {
     const selected = await open({
       directory: true,
       multiple: false,
-      title: '选择 Maru Vault 文件夹',
+      title,
     });
 
     if (!selected || Array.isArray(selected)) {

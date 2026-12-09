@@ -90,7 +90,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
 - [x] 44 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
-- [x] core 27 + import 6 + base64 1 + yjs 5 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 6 + atlas 2 + sync 11 + demo 1 + shell 1 = 109 个前端单测。
+- [x] core 27 + import 6 + base64 1 + yjs 5 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 6 + atlas 2 + onboarding 6 + sync 11 + demo 1 + shell 1 = 115 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
 - [x] 线索 breadcrumb + 同层岔路下拉 + 返回。
 - [x] 关联节点创建（`relates` / `opposes` / `answers` / `cites`）。
@@ -157,7 +157,7 @@ Vault spike 的 Editor tab 现在就是真实 TipTap 编辑器：
 - 块被删除时不是硬删，而是写 `deletedAt` tombstone。
 - `inline` 保存 TipTap inline JSON（marks / block refs / node links）；`content` 保存纯文本，供搜索。
 - 切换 Editor → JSON 前会先 flush 保存。
-- 8 个 Node↔doc 转换测试 + 1 个编辑器装配测试；前端总计 109 tests。
+- 8 个 Node↔doc 转换测试 + 1 个编辑器装配测试；前端总计 115 tests。
 
 ## M1 真实 Flow
 
@@ -297,17 +297,17 @@ docs/                     产品概览、路线图与 ADR
 - **编辑器**：TipTap/ProseMirror 做内核，Maru 自写块外壳（拖拽、折叠、缩进线、块引用、提升）。
 - **Yjs**：每个 Node 一个文本 Y.Doc + 一个共享 `meta` Y.Doc；JSON 是投影；A1 文件同步已接入。
 - **视觉**：墨纸 · 円。暖纸、墨色、发丝线、衬线阅读字体、enso 焦点环、线索珠链、水彩聚类、页边反向链接。
-- **主题**：Paper（默认，暖白）/ Ink（暖炭暗色）；不用纯白纯黑，不高饱和。
+- **主题**：Paper（默认，暖白）/ Ink（暖炭暗色）；不用纯白纯黑，不高饱和，可在引导或设置里切换并保存在本机。
 
 ## 里程碑
 
-| 阶段 | 内容                                                                                        |
-| ---- | ------------------------------------------------------------------------------------------- |
-| M0   | Tauri + Angular、视觉壳、TipTap spike、5k canvas spike、中文 IME / 打包验证                 |
-| M1   | Node/Block 数据层、Flow、TipTap 块编辑器 v1、journal/撤销/自动保存                          |
-| M2   | Atlas（第一版已完成）+ FTS5 搜索（已完成）、自由布局、块引用/反向链接、Markdown 导出        |
-| M3   | 线索蒸馏、问题视图、全局快速捕捉、导入（均已完成）                                          |
-| M4   | Yjs 同步层（P0/P1 已完成）、设置与备份、窗口外观/自定义标题栏、引导、性能、更新、签名、发布 |
+| 阶段 | 内容                                                                                 |
+| ---- | ------------------------------------------------------------------------------------ |
+| M0   | Tauri + Angular、视觉壳、TipTap spike、5k canvas spike、中文 IME / 打包验证          |
+| M1   | Node/Block 数据层、Flow、TipTap 块编辑器 v1、journal/撤销/自动保存                   |
+| M2   | Atlas（第一版已完成）+ FTS5 搜索（已完成）、自由布局、块引用/反向链接、Markdown 导出 |
+| M3   | 线索蒸馏、问题视图、全局快速捕捉、导入（均已完成）                                   |
+| M4   | Yjs 同步层、设置与备份、窗口外观、首次引导（已完成）、性能、更新、签名、发布         |
 
 ## M0 已知限制
 
