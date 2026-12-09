@@ -433,6 +433,67 @@ button:focus-visible {
   background: var(--hairline);
 }
 
+.node-hover-more {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid var(--hairline);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+
+.node-hover-more:hover {
+  border-color: var(--hairline-strong);
+  color: var(--ink);
+}
+
+.node-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: transparent;
+}
+
+.node-menu {
+  position: fixed;
+  z-index: 91;
+  display: flex;
+  width: 200px;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.node-menu-title {
+  overflow: hidden;
+  padding: 6px 8px 7px;
+  color: var(--muted);
+  font-family: var(--serif);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.node-menu .menu-item.danger {
+  color: var(--clay);
+}
+
+.node-menu .menu-item.danger:hover:not(:disabled) {
+  background: var(--clay-soft);
+  color: var(--clay);
+}
+
 app-window-controls {
   display: flex;
   align-self: stretch;

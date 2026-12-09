@@ -19,6 +19,7 @@ import { createView, upsertView } from '../core/graph';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary } from '../services/vault.service';
 import { SettingsService } from '../settings/settings.service';
+import { NodeMenuService } from '../workbench/node-menu.service';
 import { WorkbenchStore } from '../workbench/workbench.store';
 import { resolveLenses, toViewFilter, type AtlasLens } from './atlas-views';
 import {
@@ -96,6 +97,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   readonly settings = inject(SettingsService);
   readonly chrome = inject(WindowChrome);
   readonly search = inject(SearchService);
+  readonly nodeMenu = inject(NodeMenuService);
 
   @ViewChild('atlasStage')
   private stage?: ElementRef<HTMLElement>;

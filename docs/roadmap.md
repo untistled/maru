@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 101 个单测（core 27 + import 6 + base64 1 + yjs 5 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + sync 11 + demo 1 + 壳 1），Rust 44 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
+- 前端 103 个单测（core 27 + import 6 + base64 1 + yjs 5 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 2 + sync 11 + demo 1 + 壳 1），Rust 44 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（yjs、sync、journal、index.sqlite、backups、vault.json）。
 
@@ -98,7 +98,14 @@
    - 已完成：设置里的原生标题栏回退开关；切换失败自动回退；窗口按钮/菜单的 focus ring 与 aria 标签。
    - 发布 QA 待做：Windows Snap / 阴影 / 高 DPI、Linux WM、macOS 红绿灯实机验收。
    - 简洁原则见 `docs/adr/0014-window-chrome-and-layout-simplicity.md`。
-4. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
+4. **复杂图与全局壳（进行中）**：复杂思考场景下的浏览、检索和节点动作一致性。
+   - 已完成：全局搜索提到 App 级，Flow / Atlas 都能 `Ctrl+K`；Atlas 增加停泊入口。
+   - 已完成：Flow 父母/子节点改为固定行高的可滚动列，滚动时边跟随；关联仍保留 4 + overflow。
+   - 已完成：Atlas dense cluster 超过阈值显示 `+N` 卡，点击打开该 cluster 的完整列表。
+   - 已完成：共享 NodeActionMenu（hover `⋯` + 右键）：打开文档、新建子节点、停泊/恢复、复制引用、定位、删除。
+   - 已完成：Flow/Atlas 顶栏统一为停泊、搜索、更多、设置、窗口；节点专属动作移出顶栏。
+   - 待做：Atlas 自由位置的碰撞避让；NodeActionMenu 的键盘入口与屏幕阅读器复查。
+5. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
 
 ## 不变量
 

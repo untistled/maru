@@ -18,12 +18,22 @@ import { GlobalSearch } from './search/global-search';
 import { SearchService } from './search/search.service';
 import { SettingsPanel } from './settings/settings-panel';
 import { SyncService } from './sync/sync.service';
+import { NodeMenu } from './workbench/node-menu';
 import { CaptureService } from './workbench/capture.service';
 import { WorkbenchStore } from './workbench/workbench.store';
 
 @Component({
   selector: 'app-root',
-  imports: [AtlasReal, CanvasSpike, EditorSpike, FlowReal, VaultSpike, GlobalSearch, SettingsPanel],
+  imports: [
+    AtlasReal,
+    CanvasSpike,
+    EditorSpike,
+    FlowReal,
+    VaultSpike,
+    GlobalSearch,
+    NodeMenu,
+    SettingsPanel,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })

@@ -31,15 +31,6 @@
       } @else {
         <button
           type="button"
-          class="ghost-btn top-primary"
-          [disabled]="!focusId() || creating()"
-          (click)="newChild()"
-          title="新建子节点 (Enter)"
-        >
-          + 子节点
-        </button>
-        <button
-          type="button"
           class="park-chip"
           [disabled]="!vault.manifest()"
           (click)="togglePark()"
@@ -68,16 +59,6 @@
         <button type="button" class="icon-btn" (click)="search.toggle()" title="搜索 (Ctrl+K)">
           ⌕
         </button>
-        <button
-          type="button"
-          class="icon-btn"
-          [disabled]="!focusId()"
-          (click)="toggleDoc()"
-          title="文档 (D)"
-        >
-          ▤
-        </button>
-
         <details class="topbar-menu" #moreMenu>
           <summary class="icon-btn" title="更多操作" aria-label="更多操作">⋯</summary>
           <div class="topbar-menu-panel">
@@ -304,6 +285,9 @@
                     class="node parent"
                     (click)="focus(placed.node.id)"
                     (dblclick)="openDoc(placed.node.id)"
+                    (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
+                    (pointerleave)="nodeMenu.leave()"
+                    (contextmenu)="nodeMenu.open(placed.node, $event)"
                   >
                     <span class="node-title">{{ placed.node.title }}</span>
                   </button>
@@ -319,6 +303,9 @@
                 [style.top.%]="placed.y"
                 (click)="focus(placed.node.id)"
                 (dblclick)="openDoc(placed.node.id)"
+                (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
+                (pointerleave)="nodeMenu.leave()"
+                (contextmenu)="nodeMenu.open(placed.node, $event)"
               >
                 <span class="node-title">{{ placed.node.title }}</span>
               </button>
@@ -348,6 +335,9 @@
                     class="node child"
                     (click)="focus(placed.node.id)"
                     (dblclick)="openDoc(placed.node.id)"
+                    (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
+                    (pointerleave)="nodeMenu.leave()"
+                    (contextmenu)="nodeMenu.open(placed.node, $event)"
                   >
                     <span class="node-title">{{ placed.node.title }}</span>
                   </button>
@@ -361,6 +351,9 @@
               style="left: 43%; top: 50%"
               (click)="focus(l.focus.id)"
               (dblclick)="openDoc(l.focus.id)"
+              (pointerenter)="nodeMenu.hoverNode(l.focus, $event)"
+              (pointerleave)="nodeMenu.leave()"
+              (contextmenu)="nodeMenu.open(l.focus, $event)"
             >
               @if (l.focus.kind === 'question') {
                 <span class="node-kind">Question</span>

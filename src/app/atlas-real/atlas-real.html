@@ -147,6 +147,9 @@
                   (pointerdown)="onNodePointerDown($event, placed)"
                   (click)="select(placed.node.id)"
                   (dblclick)="openInFlow(placed.node.id)"
+                  (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
+                  (pointerleave)="nodeMenu.leave()"
+                  (contextmenu)="nodeMenu.open(placed.node, $event)"
                 >
                   <span class="kind">
                     {{ kindLabel(placed.node.kind) }}

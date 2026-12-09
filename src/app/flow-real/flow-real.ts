@@ -25,6 +25,7 @@ import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary, type SearchHit } from '../services/vault.service';
 import { SettingsService } from '../settings/settings.service';
 import { HistoryService } from '../workbench/history.service';
+import { NodeMenuService } from '../workbench/node-menu.service';
 import { WorkbenchStore, type FocusMode, type HistoryEntry } from '../workbench/workbench.store';
 
 interface PlacedNode {
@@ -46,6 +47,7 @@ export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
   readonly settings = inject(SettingsService);
   readonly chrome = inject(WindowChrome);
   readonly search = inject(SearchService);
+  readonly nodeMenu = inject(NodeMenuService);
 
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';
