@@ -65,10 +65,6 @@ body[data-theme='ink'] .enso-ring {
   opacity: 0.24;
 }
 
-body[data-theme='ink'] .node.parent {
-  opacity: 0.78;
-}
-
 body[data-theme='ink'] .thread-title {
   opacity: 0.8;
 }
@@ -912,16 +908,16 @@ app-window-controls {
   width: 176px;
   border-style: dashed;
   border-color: var(--hairline-strong);
-  background: transparent;
+  /* Opaque, so incoming edges stop at the card instead of crossing its text. */
+  background: var(--paper);
   box-shadow: none;
   color: var(--muted);
   font-size: 14px;
-  opacity: 0.68;
 }
 
 .node.parent:hover {
-  opacity: 0.9;
   background: var(--surface);
+  color: var(--ink-2);
 }
 
 .node.assoc {
@@ -931,7 +927,6 @@ app-window-controls {
   border-radius: 999px;
   font-size: 13px;
   color: var(--ink-2);
-  opacity: 0.82;
 }
 
 .node.small {
@@ -939,7 +934,6 @@ app-window-controls {
   padding: 11px 14px;
   font-size: 13px;
   color: var(--ink-2);
-  opacity: 0.78;
 }
 
 /* Many children/parents scroll in their own column instead of shrinking. */
@@ -1027,25 +1021,12 @@ app-window-controls {
   animation: column-node-in 0.3s var(--ease) backwards;
 }
 
-.flow-column .node.parent {
-  animation-name: column-parent-in;
-}
-
 @keyframes column-node-in {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
-  }
-}
-
-@keyframes column-parent-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 0.68;
   }
 }
 
