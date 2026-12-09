@@ -3391,4 +3391,163 @@ mod tests {
             vec![1, 2, 3]
         );
     }
+
+    #[test]
+    #[ignore = "large-vault benchmark; run with --ignored --nocapture"]
+    fn benchmarks_a_large_vault() {
+        let total: usize = std::env::var("MARU_BENCH_NODES")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(5_000);
+        assert!(total >= 10, "MARU_BENCH_NODES must be at least 10");
+        let temp = tempfile::tempdir().unwrap();
+        let root = create_vault_at(&temp.path().join("vault")).unwrap();
+        let writes = Mutex::new(HashMap::new());
+        let ids: Vec<String> = (0..total).map(|index| format!("01J{index:023}")).collect();
+
+        let seed_start = Instant::now();
+
+        for batch_start in (0..total).step_by(100) {
+            let batch_end = (batch_start + 100).min(total);
+            let mut ops = Vec::with_capacity((batch_end - batch_start) * 2);
+
+            for index in batch_start..batch_end {
+                let id = &ids[index];
+                let kind = if index % 11 == 0 {
+                    "question"
+                } else if index % 17 == 0 {
+                    "source"
+                } else {
+                    "thought"
+                };
+                let status = if index % 29 == 0 { "parked" } else { "active" };
+                let mut blocks = vec![
+                    test_block(
+                        id,
+                        None,
+                        "a0",
+                        &format!("节点 {index}：关于完美主义、拖延和开始写论文的记录"),
+                    ),
+                    test_block(
+                        &format!("{id}-b1"),
+                        Some(id),
+                        "a1",
+                        "每次准备开始时，先打开文档，然后去洗杯子。",
+                    ),
+                    test_block(
+                        &format!("{id}-b2"),
+                        Some(id),
+                        "a2",
+                        "先做一个十分钟的粗糙版本。",
+                    ),
+                ];
+
+                if index == 1 {
+                    blocks.push(test_block(
+                        &format!("{id}-ref"),
+                        Some(id),
+                        "a3",
+                        &format!("参见 (({}))。", ids[total - 1]),
+                    ));
+                }
+
+                let node = json!({
+                    "version": 1,
+                    "id": id,
+                    "kind": kind,
+                    "status": status,
+                    "tags": [],
+                    "blocks": blocks,
+                    "lastTouchedAt": "2026-01-01T00:00:00.000Z",
+                    "createdAt": "2026-01-01T00:00:00.000Z",
+                    "updatedAt": "2026-01-01T00:00:00.000Z"
+                });
+
+                ops.push(VaultOp::WriteNode { node });
+
+                if index > 0 {
+                    ops.push(VaultOp::AddEdge {
+                        edge: json!({
+                            "id": format!("01E{index:023}"),
+                            "from": ids[(index - 1) / 2],
+                            "to": id,
+                            "type": "expands"
+                        }),
+                    });
+                }
+            }
+
+            apply_ops_at(&root, "bench.seed", &ops, &writes).unwrap();
+        }
+
+        let seed = seed_start.elapsed();
+
+        let started = Instant::now();
+        let manifest = manifest_at(&root).unwrap();
+        let manifest_time = started.elapsed();
+
+        let started = Instant::now();
+        let summaries = list_nodes_at(&root).unwrap();
+        let list_nodes_time = started.elapsed();
+
+        let started = Instant::now();
+        let node_ids = list_node_ids_at(&root).unwrap();
+        let list_ids_time = started.elapsed();
+
+        let started = Instant::now();
+        rebuild_index_at(&root).unwrap();
+        let reindex_time = started.elapsed();
+
+        let started = Instant::now();
+        let title_hits = search_index_at(&root, "完美主义", 20).unwrap();
+        let search_title_time = started.elapsed();
+
+        let started = Instant::now();
+        let block_hits = search_blocks_at(&root, "粗糙版本", 20).unwrap();
+        let search_block_time = started.elapsed();
+
+        let started = Instant::now();
+        let backlinks = backlinks_at(&root, &ids[total - 1]).unwrap();
+        let backlinks_time = started.elapsed();
+
+        let edit_id = &ids[total / 2];
+        let started = Instant::now();
+        apply_ops_at(
+            &root,
+            "bench.edit",
+            &[VaultOp::WriteNode {
+                node: test_node(edit_id),
+            }],
+            &writes,
+        )
+        .unwrap();
+        let edit_time = started.elapsed();
+
+        println!("large vault benchmark (nodes={total})");
+        println!("  seed (batches of 100): {seed:?}");
+        println!("  manifest: {manifest_time:?}");
+        println!("  list_nodes: {list_nodes_time:?}");
+        println!("  list_node_ids: {list_ids_time:?}");
+        println!("  rebuild_index: {reindex_time:?}");
+        println!("  search title (20): {search_title_time:?}");
+        println!("  search blocks (20): {search_block_time:?}");
+        println!("  backlinks: {backlinks_time:?}");
+        println!("  edit one node: {edit_time:?}");
+
+        assert_eq!(manifest.nodes.len(), total);
+        assert_eq!(summaries.len(), total);
+        assert_eq!(node_ids.len(), total);
+
+        let stored_edges = manifest.graph["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|edge| edge.get("derived").and_then(Value::as_bool) != Some(true))
+            .count();
+        assert_eq!(stored_edges, total - 1);
+
+        assert!(!title_hits.is_empty());
+        assert!(!block_hits.is_empty());
+        assert!(!backlinks.is_empty());
+    }
 }

@@ -9,7 +9,7 @@ Maru 想解决的不是“怎么画一张更漂亮的思维导图”，而是：
 
 当前仓库是 **M0–M3 已完成、M4 进行中**：默认入口是真实 Flow（Tauri 里用 vault 数据），顶部可切到真实 Atlas；静态视觉壳保留在 `?mockup=1`。M1 的 core domain、vault repository、真实 TipTap 编辑器、Flow/线索/停泊/历史都已落地；M2 的 Atlas 第一版和 SQLite FTS5 搜索、M3 的导入/提升/撤销/快照、M4 的 Y.Doc 文本真相与 A1 文件同步都已接。
 
-发布构建、签名、自动更新预留步骤和回滚方式见 [`docs/release.md`](docs/release.md)。
+发布构建、签名、自动更新预留步骤和回滚方式见 [`docs/release.md`](docs/release.md)；大 Vault 基准见 [`docs/performance.md`](docs/performance.md)；无障碍走查清单见 [`docs/accessibility.md`](docs/accessibility.md)。
 
 ## 预览
 
@@ -88,7 +88,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Node / graph 序列化与校验。
 - [x] 25 个 core 单测。
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
-- [x] 44 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
+- [x] 45 个 Rust 测试（44 通过 + 1 个 ignored 大 Vault 基准；含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
 - [x] core 27 + import 6 + base64 1 + yjs 5 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 6 + atlas 2 + onboarding 6 + sync 11 + demo 1 + shell 1 = 115 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
