@@ -89,11 +89,12 @@
    - P1（已完成）：`meta` Y.Doc（边/状态/位置/标签/标题/墓碑）、本地 outbox、`<syncDir>/<vaultId>/updates/<deviceId>.log`、5 秒轮询、增量投影、双设备收敛测试。
    - P2（待做）：outbox/日志压缩与 checkpoint、附件 blob、并发提升语义、时钟偏差处理、恢复后 outbox 重置。
 2. 设置与备份（已完成）：快照列表 / 恢复、立即备份、tombstone 清理；同步诊断已接入设置面板。
-3. **外观与窗口修饰（待做）**：系统原生标题栏偏空，改为 Maru 自定义窗口 chrome。
-   - `decorations: false` + 自绘标题栏：拖拽区、应用名/Vault 名、最小化/最大化/关闭。
-   - 保留双击最大化、系统菜单、键盘快捷键和 Windows Snap / Linux 窗口管理器行为。
-   - 标题栏与 Flow/Atlas 的墨纸风格统一；窄窗口下收纳控件，不遮挡线索栏。
-   - macOS 红绿灯、Windows 控件图标、Linux 无边框窗口分别验证；提供设置开关回退到原生标题栏。
+3. **外观与窗口修饰（进行中）**：系统原生标题栏偏空，改为 Maru 自定义窗口 chrome，并按简洁原则收口布局。
+   - 已完成：Windows/Linux `decorations: false`，topbar 兼作标题栏；拖拽区、双击最大化、最小化/最大化/关闭；macOS 保留原生 chrome。
+   - 已完成：Flow 顶栏只保留 5 个高频动作，关联/历史/沉淀/新想法/导入/导出/切换 Vault 收进 `⋯` 菜单。
+   - 已完成：上下文标题保留到 900px；Atlas minimap 移到右下、缩小并默认淡出，不再压住卡片。
+   - 待做：原生标题栏回退开关；Windows Snap / 阴影 / 高 DPI、Linux WM、macOS 红绿灯实机验收；Atlas 左下视图/筛选两条 pill 进一步合并。
+   - 简洁原则见 `docs/adr/0014-window-chrome-and-layout-simplicity.md`。
 4. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
 
 ## 不变量

@@ -9,6 +9,8 @@ import {
   signal,
 } from '@angular/core';
 import { open } from '@tauri-apps/plugin-dialog';
+import { WindowChrome } from '../chrome/window-chrome';
+import { WindowControls } from '../chrome/window-controls';
 import { createNode } from '../core/block-tree';
 import { createEdge } from '../core/graph';
 import { ensureUniqueNodeId, jsonToNode, markdownToNode } from '../core/import';
@@ -29,7 +31,7 @@ interface PlacedNode {
 
 @Component({
   selector: 'app-flow-real',
-  imports: [DocumentEditor],
+  imports: [DocumentEditor, WindowControls],
   templateUrl: './flow-real.html',
   styleUrl: './flow-real.scss',
 })
@@ -38,6 +40,7 @@ export class FlowReal implements OnInit {
   readonly store = inject(WorkbenchStore);
   readonly commands = inject(HistoryService);
   readonly settings = inject(SettingsService);
+  readonly chrome = inject(WindowChrome);
 
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';

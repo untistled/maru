@@ -1,5 +1,5 @@
 <div class="app atlas-app">
-  <header class="topbar">
+  <header class="topbar" data-tauri-drag-region (dblclick)="chrome.onTitlebarDoubleClick($event)">
     <a class="brand atlas-brand" href="/" aria-label="Maru" (click)="switchMode($event, 'flow')">
       <svg class="enso-icon" viewBox="0 0 460 460" aria-hidden="true">
         <path
@@ -16,7 +16,7 @@
       <a class="mode active" href="?screen=atlas" (click)="switchMode($event, 'atlas')">Atlas</a>
     </nav>
 
-    <div class="thread-title">
+    <div class="thread-title" data-tauri-drag-region>
       {{ vault.manifest() ? 'Atlas · ' + vault.nodes().length + ' 个节点' : 'Atlas' }}
     </div>
 
@@ -32,10 +32,19 @@
         <span class="save-state atlas-count">
           {{ visibleNodes().length }} / {{ vault.nodes().length }}
         </span>
-        <button type="button" class="ghost-btn" (click)="openVault()">切换 Vault</button>
+        <details class="topbar-menu" #moreMenu>
+          <summary class="icon-btn" title="更多操作" aria-label="更多操作">⋯</summary>
+          <div class="topbar-menu-panel">
+            <button type="button" class="menu-item" (click)="moreMenu.open = false; openVault()">
+              切换 Vault
+            </button>
+          </div>
+        </details>
       }
       <button type="button" class="icon-btn" (click)="settings.toggle()" title="设置">⚙</button>
     </div>
+
+    <app-window-controls />
   </header>
 
   <main class="stage">

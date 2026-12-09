@@ -115,17 +115,23 @@
 
 .atlas-minimap {
   position: absolute;
-  top: 110px;
   right: 28px;
-  z-index: 6;
-  width: 148px;
-  height: 100px;
+  bottom: 24px;
+  z-index: 5;
+  width: 128px;
+  height: 84px;
   overflow: hidden;
   border: 1px solid var(--hairline);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
   box-shadow: var(--shadow-sm);
+  opacity: 0.55;
   cursor: crosshair;
+  transition: opacity 0.2s var(--ease);
+}
+
+.atlas-minimap:hover {
+  opacity: 1;
 }
 
 .atlas-mini-dot {

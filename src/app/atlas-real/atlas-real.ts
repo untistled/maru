@@ -11,6 +11,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { WindowChrome } from '../chrome/window-chrome';
+import { WindowControls } from '../chrome/window-controls';
 import type { Camera, NodeKind, SavedView } from '../core/types';
 import { createView, upsertView } from '../core/graph';
 import { demoManifest } from '../services/demo-vault';
@@ -80,6 +82,7 @@ const KIND_LABELS: Record<NodeKind, string> = {
 
 @Component({
   selector: 'app-atlas-real',
+  imports: [WindowControls],
   templateUrl: './atlas-real.html',
   styleUrl: './atlas-real.scss',
 })
@@ -87,6 +90,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   readonly vault = inject(VaultService);
   readonly store = inject(WorkbenchStore);
   readonly settings = inject(SettingsService);
+  readonly chrome = inject(WindowChrome);
 
   @ViewChild('atlasStage')
   private stage?: ElementRef<HTMLElement>;

@@ -1,5 +1,5 @@
 <div class="app" [class.doc-open]="docOpen()">
-  <header class="topbar">
+  <header class="topbar" data-tauri-drag-region (dblclick)="chrome.onTitlebarDoubleClick($event)">
     <a class="brand flow-brand" href="/" aria-label="Maru" (click)="switchMode($event, 'flow')">
       <svg class="enso-icon" viewBox="0 0 460 460" aria-hidden="true">
         <path
@@ -16,7 +16,7 @@
       <a class="mode" href="?screen=atlas" (click)="switchMode($event, 'atlas')">Atlas</a>
     </nav>
 
-    <div class="thread-title">
+    <div class="thread-title" data-tauri-drag-region>
       {{ focusSummary()?.title ?? (vault.manifest() ? 'Vault' : 'Maru') }}
     </div>
 
@@ -31,21 +31,12 @@
       } @else {
         <button
           type="button"
-          class="ghost-btn"
+          class="ghost-btn top-primary"
           [disabled]="!focusId() || creating()"
           (click)="newChild()"
           title="新建子节点 (Enter)"
         >
           + 子节点
-        </button>
-        <button
-          type="button"
-          class="ghost-btn"
-          [disabled]="!focusId() || creating()"
-          (click)="toggleRelation()"
-          title="选择关联类型 (Ctrl+Enter 默认 relates)"
-        >
-          关联 ▾
         </button>
         <button
           type="button"
@@ -56,15 +47,6 @@
         >
           停泊 <span class="park-num">{{ parked().length }}</span>
         </button>
-        <button
-          type="button"
-          class="ghost-btn"
-          [disabled]="history().length === 0"
-          (click)="toggleHistory()"
-        >
-          历史
-        </button>
-        <button type="button" class="ghost-btn" (click)="toggleTakeaway()">沉淀</button>
         <button
           type="button"
           class="icon-btn"
@@ -83,20 +65,6 @@
         >
           ↷
         </button>
-        <button type="button" class="ghost-btn" [disabled]="creating()" (click)="newThought()">
-          新想法
-        </button>
-        <button
-          type="button"
-          class="icon-btn"
-          [disabled]="!focusId()"
-          (click)="exportCurrent()"
-          title="导出 Markdown"
-        >
-          ↧
-        </button>
-        <button type="button" class="ghost-btn" (click)="importFile()">导入</button>
-        <button type="button" class="ghost-btn" (click)="openVault()">切换 Vault</button>
         <button type="button" class="icon-btn" (click)="toggleSearch()" title="搜索 (Ctrl+K)">
           ⌕
         </button>
@@ -109,9 +77,63 @@
         >
           ▤
         </button>
-        <button type="button" class="icon-btn" (click)="settings.toggle()" title="设置">⚙</button>
+
+        <details class="topbar-menu" #moreMenu>
+          <summary class="icon-btn" title="更多操作" aria-label="更多操作">⋯</summary>
+          <div class="topbar-menu-panel">
+            <button
+              type="button"
+              class="menu-item"
+              [disabled]="!focusId() || creating()"
+              (click)="moreMenu.open = false; toggleRelation()"
+            >
+              关联节点
+            </button>
+            <button
+              type="button"
+              class="menu-item"
+              [disabled]="history().length === 0"
+              (click)="moreMenu.open = false; toggleHistory()"
+            >
+              历史
+            </button>
+            <button
+              type="button"
+              class="menu-item"
+              (click)="moreMenu.open = false; toggleTakeaway()"
+            >
+              沉淀线索
+            </button>
+            <button
+              type="button"
+              class="menu-item"
+              [disabled]="creating()"
+              (click)="moreMenu.open = false; newThought()"
+            >
+              新想法
+            </button>
+            <span class="menu-sep"></span>
+            <button
+              type="button"
+              class="menu-item"
+              [disabled]="!focusId()"
+              (click)="moreMenu.open = false; exportCurrent()"
+            >
+              导出 Markdown
+            </button>
+            <button type="button" class="menu-item" (click)="moreMenu.open = false; importFile()">
+              导入 Markdown / JSON
+            </button>
+            <button type="button" class="menu-item" (click)="moreMenu.open = false; openVault()">
+              切换 Vault
+            </button>
+          </div>
+        </details>
       }
+      <button type="button" class="icon-btn" (click)="settings.toggle()" title="设置">⚙</button>
     </div>
+
+    <app-window-controls />
   </header>
 
   <main class="stage">
