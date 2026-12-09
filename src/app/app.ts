@@ -54,6 +54,17 @@ export class App implements AfterViewInit {
     }
   }
 
+  @HostListener('document:pointerdown', ['$event'])
+  closeOpenMenus(event: PointerEvent): void {
+    if (event.target instanceof Element && event.target.closest('details')) {
+      return;
+    }
+
+    document.querySelectorAll<HTMLDetailsElement>('details[open]').forEach((details) => {
+      details.open = false;
+    });
+  }
+
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
     if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'n') {

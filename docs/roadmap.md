@@ -93,7 +93,9 @@
    - 已完成：Windows/Linux `decorations: false`，topbar 兼作标题栏；拖拽区、双击最大化、最小化/最大化/关闭；macOS 保留原生 chrome。
    - 已完成：Flow 顶栏只保留 5 个高频动作，关联/历史/沉淀/新想法/导入/导出/切换 Vault 收进 `⋯` 菜单。
    - 已完成：上下文标题保留到 900px；Atlas minimap 移到右下、缩小并默认淡出，不再压住卡片。
-   - 待做：原生标题栏回退开关；Windows Snap / 阴影 / 高 DPI、Linux WM、macOS 红绿灯实机验收；Atlas 左下视图/筛选两条 pill 进一步合并。
+   - 已完成：Atlas 左下“视图”和“筛选”合并为单条 dock；视图列表收进弹出菜单。
+   - 已完成：窗口大小/位置保存在本地，恢复时校验是否仍在可用显示器内。
+   - 待做：原生标题栏回退开关；Windows Snap / 阴影 / 高 DPI、Linux WM、macOS 红绿灯实机验收。
    - 简洁原则见 `docs/adr/0014-window-chrome-and-layout-simplicity.md`。
 4. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
 

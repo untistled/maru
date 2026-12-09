@@ -1,7 +1,23 @@
 import { Injectable, signal } from '@angular/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import {
+  PhysicalPosition,
+  PhysicalSize,
+  availableMonitors,
+  getCurrentWindow,
+} from '@tauri-apps/api/window';
 
 type WindowHandle = ReturnType<typeof getCurrentWindow>;
+
+const BOUNDS_KEY = 'maru.window.bounds';
+const MIN_WIDTH = 960;
+const MIN_HEIGHT = 640;
+
+interface WindowBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 /**
  * Thin wrapper over the Tauri window API. Kept separate from the titlebar
@@ -16,16 +32,20 @@ export class WindowChrome {
   readonly maximized = signal(false);
 
   private readonly window: WindowHandle | null = this.isTauri ? getCurrentWindow() : null;
+  private boundsTimer: number | null = null;
 
   constructor() {
     if (!this.window) {
       return;
     }
 
+    void this.restoreBounds();
     void this.refreshMaximized();
     void this.window.onResized(() => {
       void this.refreshMaximized();
+      this.scheduleBoundsSave();
     });
+    void this.window.onMoved(() => this.scheduleBoundsSave());
   }
 
   async minimize(): Promise<void> {
@@ -42,6 +62,7 @@ export class WindowChrome {
   }
 
   async close(): Promise<void> {
+    await this.saveBounds();
     await this.window?.close();
   }
 
@@ -62,6 +83,88 @@ export class WindowChrome {
 
     event.preventDefault();
     void this.toggleMaximize();
+  }
+
+  private scheduleBoundsSave(): void {
+    if (this.boundsTimer !== null) {
+      window.clearTimeout(this.boundsTimer);
+    }
+
+    this.boundsTimer = window.setTimeout(() => {
+      this.boundsTimer = null;
+      void this.saveBounds();
+    }, 400);
+  }
+
+  private async saveBounds(): Promise<void> {
+    if (!this.window || this.maximized()) {
+      return;
+    }
+
+    try {
+      const [position, size] = await Promise.all([
+        this.window.outerPosition(),
+        this.window.outerSize(),
+      ]);
+      const bounds: WindowBounds = {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+      };
+
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(BOUNDS_KEY, JSON.stringify(bounds));
+      }
+    } catch {
+      // Window state is a convenience; never block the app on it.
+    }
+  }
+
+  private async restoreBounds(): Promise<void> {
+    if (!this.window || typeof localStorage === 'undefined') {
+      return;
+    }
+
+    try {
+      const raw = localStorage.getItem(BOUNDS_KEY);
+
+      if (!raw) {
+        return;
+      }
+
+      const bounds = JSON.parse(raw) as WindowBounds;
+
+      if (
+        !Number.isFinite(bounds.x) ||
+        !Number.isFinite(bounds.y) ||
+        !Number.isFinite(bounds.width) ||
+        !Number.isFinite(bounds.height) ||
+        bounds.width < MIN_WIDTH ||
+        bounds.height < MIN_HEIGHT
+      ) {
+        return;
+      }
+
+      const monitors = await availableMonitors();
+      const visible = monitors.some((monitor) => {
+        const left = Math.max(bounds.x, monitor.position.x);
+        const top = Math.max(bounds.y, monitor.position.y);
+        const right = Math.min(bounds.x + bounds.width, monitor.position.x + monitor.size.width);
+        const bottom = Math.min(bounds.y + bounds.height, monitor.position.y + monitor.size.height);
+
+        return right - left >= 120 && bottom - top >= 120;
+      });
+
+      if (!visible) {
+        return;
+      }
+
+      await this.window.setSize(new PhysicalSize(bounds.width, bounds.height));
+      await this.window.setPosition(new PhysicalPosition(bounds.x, bounds.y));
+    } catch {
+      // Corrupt or stale bounds should fall back to the centered config.
+    }
   }
 
   private async refreshMaximized(): Promise<void> {

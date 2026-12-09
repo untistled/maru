@@ -368,7 +368,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
 
     if (
       target?.closest(
-        '.atlas-card, button, a, input, .filter-tray, .atlas-inspector, .atlas-camera-controls',
+        '.atlas-card, button, a, input, .atlas-dock, .atlas-inspector, .atlas-camera-controls',
       )
     ) {
       return;

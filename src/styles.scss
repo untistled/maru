@@ -1133,19 +1133,28 @@ app-window-controls {
   padding: 10px 12px;
 }
 
-.filter-tray {
+.atlas-dock {
   position: absolute;
   left: 28px;
   bottom: 24px;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  max-width: calc(100vw - 220px);
   padding: 6px 8px;
   border: 1px solid var(--hairline);
   border-radius: 999px;
   background: var(--surface);
   box-shadow: var(--shadow-sm);
+}
+
+.tray-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--hairline);
 }
 
 .tray-label {
@@ -1713,9 +1722,10 @@ body[data-theme='ink'] .doc-panel {
     gap: 10px;
   }
 
-  .filter-tray {
+  .atlas-dock {
     left: 14px;
     bottom: 14px;
+    max-width: calc(100vw - 28px);
   }
 
   .minimap {

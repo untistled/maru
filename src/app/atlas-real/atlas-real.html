@@ -177,38 +177,50 @@
           </div>
         }
 
-        <div class="atlas-views">
-          <span class="tray-label">视图</span>
-          @for (view of savedViews(); track view.id) {
-            <span class="atlas-view">
-              <button type="button" class="chip" (click)="applyView(view)">{{ view.name }}</button>
-              <button
-                type="button"
-                class="atlas-view-remove"
-                (click)="removeView(view)"
-                title="删除视图"
-              >
-                ×
-              </button>
-            </span>
-          }
-          @if (saveViewOpen()) {
-            <input
-              #viewInput
-              class="atlas-view-input"
-              [value]="viewName()"
-              placeholder="视图名称"
-              aria-label="视图名称"
-              (input)="onViewNameInput($event)"
-              (keydown.enter)="saveView()"
-              (keydown.escape)="cancelSaveView(); $event.stopPropagation()"
-            />
-          } @else {
-            <button type="button" class="chip" (click)="openSaveView()">＋ 保存视图</button>
-          }
-        </div>
+        <div class="atlas-dock">
+          <details class="atlas-view-menu" #viewMenu>
+            <summary class="chip">视图 ▾</summary>
+            <div class="atlas-view-panel">
+              @for (view of savedViews(); track view.id) {
+                <div class="atlas-view-row">
+                  <button
+                    type="button"
+                    class="menu-item"
+                    (click)="viewMenu.open = false; applyView(view)"
+                  >
+                    {{ view.name }}
+                  </button>
+                  <button
+                    type="button"
+                    class="atlas-view-remove"
+                    (click)="removeView(view)"
+                    title="删除视图"
+                    aria-label="删除视图"
+                  >
+                    ×
+                  </button>
+                </div>
+              }
+              @if (saveViewOpen()) {
+                <input
+                  #viewInput
+                  class="atlas-view-input"
+                  [value]="viewName()"
+                  placeholder="视图名称"
+                  aria-label="视图名称"
+                  (input)="onViewNameInput($event)"
+                  (keydown.enter)="saveView(); viewMenu.open = false"
+                  (keydown.escape)="cancelSaveView(); $event.stopPropagation()"
+                />
+              } @else {
+                <button type="button" class="menu-item" (click)="openSaveView()">
+                  ＋ 保存当前视图
+                </button>
+              }
+            </div>
+          </details>
 
-        <div class="filter-tray">
+          <span class="tray-divider"></span>
           <span class="tray-label">筛选</span>
           <button
             type="button"
