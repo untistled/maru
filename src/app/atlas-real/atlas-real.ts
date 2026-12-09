@@ -44,7 +44,7 @@ interface ClusterBox {
   cols: number;
 }
 
-interface PlacedNode {
+export interface PlacedNode {
   node: NodeSummary;
   kind: ClusterKind;
   x: number;
@@ -260,7 +260,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
       }
     }
 
-    return placed;
+    return resolveFreeOverlaps(placed, drag?.id);
   });
 
   readonly clusterLabels = computed(() => {
@@ -784,6 +784,103 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   private degree(id: string): number {
     return this.store.degreeMap().get(id) ?? 0;
   }
+}
+
+interface CardRect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+function cardRect(placed: PlacedNode, x = placed.x, y = placed.y): CardRect {
+  const height = placed.dense ? 7 : 9;
+  const margin = 0.7;
+
+  return {
+    x0: x - placed.width / 2 - margin,
+    y0: y - height / 2 - margin,
+    x1: x + placed.width / 2 + margin,
+    y1: y + height / 2 + margin,
+  };
+}
+
+function overlaps(left: CardRect, right: CardRect): boolean {
+  return !(
+    left.x1 <= right.x0 ||
+    left.x0 >= right.x1 ||
+    left.y1 <= right.y0 ||
+    left.y0 >= right.y1
+  );
+}
+
+/**
+ * Manual positions are respected until two cards collide. Only free cards move;
+ * cluster grids and the card currently under the pointer stay put.
+ */
+export function resolveFreeOverlaps(placed: PlacedNode[], draggingId?: string): PlacedNode[] {
+  const free = placed.filter((item) => item.free && item.node.id !== draggingId);
+
+  if (free.length === 0) {
+    return placed;
+  }
+
+  const occupied: CardRect[] = placed
+    .filter((item) => !item.free || item.node.id === draggingId)
+    .map((item) => cardRect(item));
+  const resolved = new Map<string, { x: number; y: number }>();
+  const offsets = [
+    [0, 0],
+    [0, 4],
+    [0, -4],
+    [4, 0],
+    [-4, 0],
+    [4, 4],
+    [-4, 4],
+    [4, -4],
+    [-4, -4],
+    [0, 8],
+    [8, 0],
+    [-8, 0],
+    [0, -8],
+    [8, 8],
+    [-8, 8],
+    [8, -8],
+    [-8, -8],
+    [0, 12],
+    [12, 0],
+    [-12, 0],
+    [0, -12],
+    [12, 12],
+    [-12, 12],
+    [12, -12],
+    [-12, -12],
+  ];
+
+  for (const item of free) {
+    let chosen = { x: item.x, y: item.y };
+    let chosenRect: CardRect | null = null;
+
+    for (const [dx, dy] of offsets) {
+      const x = Math.max(4 + item.width / 2, Math.min(96 - item.width / 2, item.x + dx));
+      const y = Math.max(5, Math.min(95, item.y + dy));
+      const rect = cardRect(item, x, y);
+
+      if (!occupied.some((other) => overlaps(rect, other))) {
+        chosen = { x, y };
+        chosenRect = rect;
+        break;
+      }
+    }
+
+    occupied.push(chosenRect ?? cardRect(item, chosen.x, chosen.y));
+    resolved.set(item.node.id, chosen);
+  }
+
+  return placed.map((item) => {
+    const position = resolved.get(item.node.id);
+    return position ? { ...item, ...position } : item;
+  });
 }
 
 function atlasEdgePath(from: { x: number; y: number }, to: { x: number; y: number }): string {

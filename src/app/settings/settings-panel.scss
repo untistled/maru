@@ -167,7 +167,7 @@
   border: 1px solid var(--clay);
   border-radius: 5px;
   background: var(--clay-soft);
-  color: var(--clay);
+  color: var(--clay-strong);
   font-family: var(--sans);
   font-size: 10px;
   cursor: pointer;
@@ -218,7 +218,7 @@
 
 .settings-error {
   margin: 8px 0 0;
-  color: var(--clay);
+  color: var(--clay-strong);
   font-family: var(--sans);
   font-size: 10.5px;
 }

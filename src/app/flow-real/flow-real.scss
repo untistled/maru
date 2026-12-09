@@ -33,7 +33,7 @@
   border: 1px solid var(--clay-soft);
   border-radius: 7px;
   background: var(--clay-soft);
-  color: var(--clay);
+  color: var(--clay-strong);
   font-family: var(--sans);
   font-size: 10.5px;
   line-height: 1.5;
@@ -190,7 +190,7 @@
 }
 
 .crumb-sep.jump {
-  color: var(--clay);
+  color: var(--clay-strong);
   opacity: 0.9;
 }
 

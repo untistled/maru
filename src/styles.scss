@@ -14,12 +14,13 @@
   /* Ink */
   --ink: #2b2a26;
   --ink-2: #5e5a50;
-  --muted: #8a8478;
+  --muted: #716b5f;
 
   /* Accents */
   --moss: #6f7d6a;
   --moss-soft: rgba(111, 125, 106, 0.14);
   --clay: #c26b4a;
+  --clay-strong: #a64a2f;
   --clay-soft: rgba(194, 107, 74, 0.12);
   --indigo: #4c5b8a;
   --indigo-soft: rgba(76, 91, 138, 0.1);
@@ -51,6 +52,7 @@ body[data-theme='ink'] {
   --moss: #9caf96;
   --moss-soft: rgba(156, 175, 150, 0.16);
   --clay: #d99576;
+  --clay-strong: #e4a88c;
   --clay-soft: rgba(217, 149, 118, 0.14);
   --indigo: #a9b6dc;
   --indigo-soft: rgba(169, 182, 220, 0.13);
@@ -486,12 +488,12 @@ button:focus-visible {
 }
 
 .node-menu .menu-item.danger {
-  color: var(--clay);
+  color: var(--clay-strong);
 }
 
 .node-menu .menu-item.danger:hover:not(:disabled) {
   background: var(--clay-soft);
-  color: var(--clay);
+  color: var(--clay-strong);
 }
 
 app-window-controls {
@@ -610,7 +612,7 @@ app-window-controls {
 }
 
 .park-num {
-  color: var(--clay);
+  color: var(--clay-strong);
   font-weight: 600;
 }
 
@@ -858,13 +860,12 @@ app-window-controls {
 .node .node-kind {
   display: block;
   margin-bottom: 9px;
-  color: var(--clay);
+  color: var(--clay-strong);
   font-family: var(--sans);
   font-size: 8.5px;
   font-weight: 500;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  opacity: 0.85;
 }
 
 .node .doc-mark {
@@ -1272,7 +1273,7 @@ app-window-controls {
 }
 
 .atlas-card.question .kind {
-  color: var(--clay);
+  color: var(--clay-strong);
 }
 
 .atlas-card .seal {
@@ -1285,7 +1286,7 @@ app-window-controls {
   height: 17px;
   border: 1px solid var(--clay-soft);
   border-radius: 50%;
-  color: var(--clay);
+  color: var(--clay-strong);
   font-family: var(--serif);
   font-size: 10px;
   line-height: 1;

@@ -288,6 +288,8 @@
                     (dblclick)="openDoc(placed.node.id)"
                     (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
                     (pointerleave)="nodeMenu.leave()"
+                    (focus)="nodeMenu.hoverNode(placed.node, $event)"
+                    (blur)="nodeMenu.leave()"
                     (contextmenu)="nodeMenu.open(placed.node, $event)"
                   >
                     <span class="node-title">{{ placed.node.title }}</span>
@@ -307,6 +309,8 @@
                 (dblclick)="openDoc(placed.node.id)"
                 (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
                 (pointerleave)="nodeMenu.leave()"
+                (focus)="nodeMenu.hoverNode(placed.node, $event)"
+                (blur)="nodeMenu.leave()"
                 (contextmenu)="nodeMenu.open(placed.node, $event)"
               >
                 <span class="node-title">{{ placed.node.title }}</span>
@@ -340,6 +344,8 @@
                     (dblclick)="openDoc(placed.node.id)"
                     (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
                     (pointerleave)="nodeMenu.leave()"
+                    (focus)="nodeMenu.hoverNode(placed.node, $event)"
+                    (blur)="nodeMenu.leave()"
                     (contextmenu)="nodeMenu.open(placed.node, $event)"
                   >
                     <span class="node-title">{{ placed.node.title }}</span>
@@ -357,6 +363,8 @@
               (dblclick)="openDoc(l.focus.id)"
               (pointerenter)="nodeMenu.hoverNode(l.focus, $event)"
               (pointerleave)="nodeMenu.leave()"
+              (focus)="nodeMenu.hoverNode(l.focus, $event)"
+              (blur)="nodeMenu.leave()"
               (contextmenu)="nodeMenu.open(l.focus, $event)"
             >
               @if (l.focus.kind === 'question') {

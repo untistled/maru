@@ -23,7 +23,7 @@ export class NodeMenuService {
   readonly menu = signal<NodeTarget | null>(null);
   private hideTimer: number | null = null;
 
-  hoverNode(node: NodeSummary, event: PointerEvent): void {
+  hoverNode(node: NodeSummary, event: Event): void {
     if (this.menu()) {
       return;
     }

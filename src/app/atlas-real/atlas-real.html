@@ -142,6 +142,7 @@
                   [class.parked]="placed.node.status === 'parked'"
                   [class.dense]="placed.dense"
                   [class.selected]="selectedId() === placed.node.id"
+                  [attr.aria-pressed]="selectedId() === placed.node.id"
                   [style.left.%]="placed.x"
                   [style.top.%]="placed.y"
                   [style.width.%]="placed.width"
@@ -150,6 +151,8 @@
                   (dblclick)="openInFlow(placed.node.id)"
                   (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
                   (pointerleave)="nodeMenu.leave()"
+                  (focus)="nodeMenu.hoverNode(placed.node, $event)"
+                  (blur)="nodeMenu.leave()"
                   (contextmenu)="nodeMenu.open(placed.node, $event)"
                 >
                   <span class="kind">
@@ -289,7 +292,14 @@
               <span class="atlas-inspector-kicker">
                 {{ kindLabel(list.kind) }} · {{ list.nodes.length }} 个
               </span>
-              <button type="button" class="atlas-cluster-close" (click)="closeCluster()">×</button>
+              <button
+                type="button"
+                class="atlas-cluster-close"
+                aria-label="关闭节点列表"
+                (click)="closeCluster()"
+              >
+                ×
+              </button>
             </div>
             <div class="atlas-cluster-items">
               @for (node of list.nodes; track node.id) {
