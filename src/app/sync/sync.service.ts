@@ -1,8 +1,9 @@
 import { DestroyRef, Injectable, computed, effect, inject } from '@angular/core';
 import { VaultService } from '../services/vault.service';
-import { SyncTransport } from './sync-transport.service';
+import { SyncTransport, type SyncCompactResult } from './sync-transport.service';
 
 const POLL_MS = 5000;
+const MAINTENANCE_MS = 5 * 60 * 1000;
 
 /**
  * Drives the A1 sync loop: push the local outbox, pull complete lines from
@@ -25,7 +26,9 @@ export class SyncService {
   private startedDir: string | null = null;
   private ready: Promise<void> | null = null;
   private timer: number | null = null;
+  private maintenanceTimer: number | null = null;
   private running = false;
+  private compacting = false;
 
   constructor() {
     effect(() => {
@@ -38,8 +41,11 @@ export class SyncService {
         this.startedRoot = root;
         this.ready = root ? this.start() : null;
 
-        if (!root) {
+        if (root) {
+          this.startMaintenance();
+        } else {
           this.stopTimer();
+          this.stopMaintenance();
         }
       }
 
@@ -61,6 +67,7 @@ export class SyncService {
 
     this.destroyRef.onDestroy(() => {
       this.stopTimer();
+      this.stopMaintenance();
 
       if (typeof window !== 'undefined') {
         window.removeEventListener('focus', this.onFocus);
@@ -74,6 +81,13 @@ export class SyncService {
     if (this.syncDir()) {
       await this.runCycle();
     }
+  }
+
+  async compactNow(): Promise<SyncCompactResult | null> {
+    await this.ready;
+    await this.vault.flushForSync();
+    await this.transport.flush();
+    return this.transport.compact(true);
   }
 
   async chooseDir(): Promise<boolean> {
@@ -125,6 +139,7 @@ export class SyncService {
       }
 
       await this.transport.refreshStatus();
+      await this.compactState(false);
     } finally {
       this.running = false;
     }
@@ -151,6 +166,41 @@ export class SyncService {
       void this.runCycle();
     }
   };
+
+  private async compactState(force: boolean): Promise<void> {
+    if (this.compacting) {
+      return;
+    }
+
+    this.compacting = true;
+
+    try {
+      await this.vault.flushForSync();
+      await this.transport.flush();
+      await this.transport.compact(force);
+    } catch (error) {
+      this.lastError.set(String(error));
+    } finally {
+      this.compacting = false;
+    }
+  }
+
+  private startMaintenance(): void {
+    if (this.maintenanceTimer !== null) {
+      return;
+    }
+
+    this.maintenanceTimer = window.setInterval(() => {
+      void this.compactState(false);
+    }, MAINTENANCE_MS);
+  }
+
+  private stopMaintenance(): void {
+    if (this.maintenanceTimer !== null) {
+      window.clearInterval(this.maintenanceTimer);
+      this.maintenanceTimer = null;
+    }
+  }
 
   private startTimer(): void {
     if (this.timer !== null) {

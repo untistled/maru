@@ -86,7 +86,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Node / graph 序列化与校验。
 - [x] 25 个 core 单测。
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
-- [x] 37 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移与设备迁移）。
+- [x] 41 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
 - [x] core 27 + import 6 + base64 1 + yjs 5 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + sync 8 + demo 1 + shell 1 = 98 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
@@ -221,7 +221,7 @@ bunx tauri dev
 - `Ctrl+K` 结果现在显示标题、块内容 snippet，并标注来自“块”。
 - 结果按节点去重，标题命中优先；当前点击仍跳到节点，块级定位后置。
 - 索引只跟随 Maru 自己的写入；外部手改投影文件后，重新打开 vault 才会重建；外部内容入口是导入。
-- 37 个 Rust 测试，包含中文标题、块内容、两字查询回退、空结果和同步 outbox/偏移与设备迁移。
+- 41 个 Rust 测试，包含中文标题、块内容、两字查询回退、空结果、同步 outbox/偏移、设备迁移和 checkpoint 压缩。
 
 ![Flow FTS search](design/screenshots/flow-search.png)
 

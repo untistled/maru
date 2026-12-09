@@ -57,7 +57,10 @@
       <div class="settings-section-head">
         <h3>同步</h3>
         @if (sync.syncDir()) {
-          <button type="button" class="settings-link" (click)="syncNow()">立即同步</button>
+          <div class="settings-actions">
+            <button type="button" class="settings-link" (click)="syncNow()">立即同步</button>
+            <button type="button" class="settings-link" (click)="compactSync()">压缩日志</button>
+          </div>
         }
       </div>
 
@@ -91,6 +94,13 @@
           <li>
             <span class="settings-date">上次拉取</span>
             <span class="settings-count">{{ stamp(sync.status()?.lastPullAt) }}</span>
+          </li>
+          <li>
+            <span class="settings-date">日志代次</span>
+            <span class="settings-count">
+              g{{ sync.status()?.sharedGeneration ?? 0 }} · 快照
+              {{ stamp(sync.status()?.checkpointAt) }}
+            </span>
           </li>
         </ul>
         <div class="settings-row">

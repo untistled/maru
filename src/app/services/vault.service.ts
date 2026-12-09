@@ -167,6 +167,7 @@ export class VaultService {
   private metaDoc: Y.Doc | null = null;
   private metaLoad: Promise<Y.Doc | null> | null = null;
   private metaPersistTimer: number | null = null;
+  private metaDirty = false;
   private nodeDocs = new Set<string>();
   private nodeLocks = new Map<string, Promise<void>>();
 
@@ -411,6 +412,7 @@ export class VaultService {
     }
 
     if (metaChanged) {
+      this.metaDirty = true;
       await this.persistMetaNow();
     }
 
@@ -600,6 +602,27 @@ export class VaultService {
     return hits ?? [];
   }
 
+  /** Makes `.bin` files current before the transport checkpoints them. */
+  async flushForSync(): Promise<void> {
+    if (!this.isTauri) {
+      return;
+    }
+
+    const meta = await this.ensureMetaDoc();
+
+    if (!meta) {
+      return;
+    }
+
+    if (this.metaDirty || this.metaPersistTimer !== null) {
+      await this.persistMetaNow();
+    }
+
+    for (const summary of this.nodes()) {
+      await this.ensureNodeDocById(summary.id);
+    }
+  }
+
   /**
    * Called once after a vault becomes visible: load or seed the meta doc,
    * reconcile its projection, and make sure every node has a `.bin` and an
@@ -715,6 +738,7 @@ export class VaultService {
     this.metaDoc?.destroy();
     this.metaDoc = null;
     this.metaLoad = null;
+    this.metaDirty = false;
     this.nodeDocs.clear();
     this.nodeLocks.clear();
   }
@@ -775,6 +799,7 @@ export class VaultService {
         return;
       }
 
+      this.metaDirty = true;
       this.scheduleMetaPersist();
       void this.transport.enqueue(META_DOC, 'update', update);
     });
@@ -807,7 +832,11 @@ export class VaultService {
       return;
     }
 
-    await this.writeYjs(META_DOC, Y.encodeStateAsUpdate(this.metaDoc));
+    const saved = await this.writeYjs(META_DOC, Y.encodeStateAsUpdate(this.metaDoc));
+
+    if (saved) {
+      this.metaDirty = false;
+    }
   }
 
   private async readAllNodes(): Promise<MaruNode[]> {
@@ -815,6 +844,25 @@ export class VaultService {
     const nodes = await Promise.all(ids.map((id) => this.readNode(id)));
 
     return nodes.filter((node): node is MaruNode => node !== null);
+  }
+
+  private async ensureNodeDocById(id: string): Promise<void> {
+    if (this.nodeDocs.has(id)) {
+      return;
+    }
+
+    const bytes = await this.readYjs(id);
+
+    if (bytes && bytes.length) {
+      this.nodeDocs.add(id);
+      return;
+    }
+
+    const node = await this.readNode(id);
+
+    if (node) {
+      await this.ensureNodeDoc(node);
+    }
   }
 
   private async ensureNodeDoc(node: MaruNode): Promise<void> {

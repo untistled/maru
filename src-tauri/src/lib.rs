@@ -37,6 +37,7 @@ pub fn run() {
             sync::sync_pull,
             sync::sync_ack,
             sync::sync_status,
+            sync::sync_compact,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 98 个单测（core 27 + import 6 + base64 1 + yjs 5 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + sync 8 + demo 1 + 壳 1），Rust 37 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移与设备迁移）。
+- 前端 98 个单测（core 27 + import 6 + base64 1 + yjs 5 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + sync 8 + demo 1 + 壳 1），Rust 41 个（含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（yjs、sync、journal、index.sqlite、backups、vault.json）。
 
@@ -87,7 +87,7 @@
 1. **Yjs 同步层**：
    - P0（已完成）：每个 Node 一个文本 Y.Doc，JSON 变投影。
    - P1（已完成）：`meta` Y.Doc（边/状态/位置/标签/标题/墓碑）、本地 outbox、`<syncDir>/<vaultId>/updates/<deviceId>.log`、5 秒轮询、增量投影、双设备收敛测试。
-   - P2（待做）：outbox/日志压缩与 checkpoint、附件 blob、并发提升语义、时钟偏差处理、恢复后 outbox 重置。
+   - P2（进行中）：outbox/共享日志 checkpoint 压缩与代次切换已完成；附件 blob、并发提升语义、时钟偏差处理、恢复/清理后 outbox 重置待做。
 2. 设置与备份（已完成）：快照列表 / 恢复、立即备份、tombstone 清理；同步诊断已接入设置面板。
 3. **外观与窗口修饰（已完成）**：系统原生标题栏偏空，改为 Maru 自定义窗口 chrome，并按简洁原则收口布局。
    - 已完成：Windows/Linux `decorations: false`，topbar 兼作标题栏；拖拽区、双击最大化、最小化/最大化/关闭；macOS 保留原生 chrome。

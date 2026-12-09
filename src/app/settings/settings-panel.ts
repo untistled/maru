@@ -94,6 +94,21 @@ export class SettingsPanel {
     this.status.set('同步完成');
   }
 
+  async compactSync(): Promise<void> {
+    if (!this.vault.root()) {
+      this.status.set('请先打开 Vault');
+      return;
+    }
+
+    const result = await this.sync.compactNow();
+
+    if (result) {
+      this.status.set(
+        `已压缩：outbox ${result.outboxEntries} 条，共享日志 ${result.sharedEntries} 条`,
+      );
+    }
+  }
+
   disableSync(): void {
     this.sync.disable();
     this.status.set('已停止同步；本地 outbox 会保留');
@@ -106,7 +121,9 @@ export class SettingsPanel {
   }
 
   deviceCount(): number {
-    return Object.keys(this.sync.status()?.offsets ?? {}).length;
+    const keys = Object.keys(this.sync.status()?.offsets ?? {});
+    const devices = new Set(keys.map((key) => key.split('-g')[0]));
+    return devices.size;
   }
 
   shortId(value: string | undefined | null): string {

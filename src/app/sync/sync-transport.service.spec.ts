@@ -32,9 +32,17 @@ describe('SyncTransport', () => {
         JSON.stringify({
           seq: 3,
           at: '2026-01-01T00:00:00.000Z',
+          doc: '01J00000000000000000000000',
+          kind: 'checkpoint',
+          hash: 'ghi',
+          data,
+        }),
+        JSON.stringify({
+          seq: 4,
+          at: '2026-01-01T00:00:00.000Z',
           doc: '../evil',
           kind: 'update',
-          hash: 'ghi',
+          hash: 'jkl',
           data,
         }),
       ].join('\n'),
@@ -42,9 +50,10 @@ describe('SyncTransport', () => {
 
     const entries = transport.parseChunk(chunk);
 
-    expect(entries).toHaveLength(2);
+    expect(entries).toHaveLength(3);
     expect(entries[0].doc).toBe('meta');
     expect(entries[1].kind).toBe('snapshot');
+    expect(entries[2].kind).toBe('checkpoint');
     expect(transport.decode(entries[0])).toEqual(new Uint8Array([1, 2, 3]));
   });
 });

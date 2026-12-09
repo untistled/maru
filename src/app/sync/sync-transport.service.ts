@@ -6,7 +6,7 @@ import { isUlid } from '../core/ids';
 
 const SYNC_DIR_KEY = 'maru.sync.dir';
 
-export type SyncEntryKind = 'update' | 'seed' | 'snapshot';
+export type SyncEntryKind = 'update' | 'seed' | 'checkpoint' | 'snapshot';
 
 export interface SyncIdentity {
   vaultId: string;
@@ -19,6 +19,8 @@ export interface SyncStatus {
   localSeq: number;
   pushedSeq: number;
   pending: number;
+  sharedGeneration: number;
+  checkpointAt?: string | null;
   offsets: Record<string, number>;
   lastPushAt?: string | null;
   lastPullAt?: string | null;
@@ -45,6 +47,14 @@ export interface SyncAppendResult {
   seq: number;
   appended: boolean;
   pending: number;
+}
+
+export interface SyncCompactResult {
+  outboxEntries: number;
+  sharedEntries: number;
+  generation: number;
+  outboxBytes: number;
+  sharedBytes: number;
 }
 
 function readStoredDir(): string | null {
@@ -207,6 +217,27 @@ export class SyncTransport {
     }
   }
 
+  async compact(force = false): Promise<SyncCompactResult | null> {
+    const identity = await this.ensureIdentity();
+
+    if (!this.isTauri || !identity) {
+      return null;
+    }
+
+    try {
+      const result = await invoke<SyncCompactResult>('sync_compact', {
+        syncDir: this.syncDir(),
+        deviceId: identity.deviceId,
+        force,
+      });
+      await this.refreshStatus();
+      return result;
+    } catch (error) {
+      this.lastError.set(String(error));
+      return null;
+    }
+  }
+
   async refreshStatus(): Promise<SyncStatus | null> {
     const identity = await this.ensureIdentity();
 
@@ -275,7 +306,10 @@ export class SyncTransport {
         if (
           typeof value.doc === 'string' &&
           (value.doc === 'meta' || isUlid(value.doc)) &&
-          (value.kind === 'update' || value.kind === 'seed' || value.kind === 'snapshot') &&
+          (value.kind === 'update' ||
+            value.kind === 'seed' ||
+            value.kind === 'checkpoint' ||
+            value.kind === 'snapshot') &&
           typeof value.data === 'string'
         ) {
           try {
