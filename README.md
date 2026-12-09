@@ -59,18 +59,6 @@ Atlas 显示整个 Vault。节点按类型聚在一起，适合回看、搜索�
 3. 安装包是当前用户安装，不需要管理员权限。
 4. 核对 SHA-256；安装包尚未签名，SmartScreen 可能提示“未知发布者”。
 
-### Linux（Beta）
-
-Linux 版本由维护者在 Arch 上构建，发布在同一个 GitHub Releases 页面：
-
-- **AppImage**：直接运行；如果系统没有 FUSE：
-
-  ```bash
-  ./Maru_0.1.0_amd64.AppImage --appimage-extract-and-run
-  ```
-
-- **pacman**：使用 Release 里的 `PKGBUILD` / `.SRCINFO`，在 Arch 上 `makepkg -si`，或等待 AUR 收录。
-
 ### macOS
 
 0.1.0 Beta **不发布 macOS**。等签名和公证准备好后再提供。
