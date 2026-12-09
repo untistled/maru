@@ -18,7 +18,7 @@ import { createNode } from '../core/block-tree';
 import { createEdge } from '../core/graph';
 import { ensureUniqueNodeId, jsonToNode, markdownToNode } from '../core/import';
 import { toNodeFile } from '../core/serialization';
-import type { EdgeType } from '../core/types';
+import type { Edge, EdgeType } from '../core/types';
 import { DocumentEditor } from '../editor/document-editor';
 import { SearchService } from '../search/search.service';
 import { demoManifest } from '../services/demo-vault';
@@ -226,24 +226,7 @@ export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
       return [];
     }
 
-    return graph.edges
-      .filter((edge) => edge.from === focus.id || edge.to === focus.id)
-      .map((edge) => {
-        const from = layout.positions.get(edge.from);
-        const to = layout.positions.get(edge.to);
-        if (!from || !to || !insideColumns(from) || !insideColumns(to)) {
-          return null;
-        }
-
-        return {
-          id: edge.id,
-          // Structural links are straight so each one visibly aims at its card;
-          // the tapped S-curve made siblings overlap near the focus.
-          d: edge.type === 'expands' ? straightPath(from, to) : curvedPath(from, to),
-          dashed: edge.type !== 'expands',
-        };
-      })
-      .filter((edge): edge is { id: string; d: string; dashed: boolean } => Boolean(edge));
+    return buildEdgeViews(graph.edges, focus.id, layout.positions);
   });
 
   constructor() {
@@ -1044,6 +1027,57 @@ function placeAssociations(nodes: NodeSummary[]): {
 
 function insideColumns(point: { x: number; y: number }): boolean {
   return point.y >= 14 && point.y <= 86;
+}
+
+export interface EdgeView {
+  id: string;
+  d: string;
+  dashed: boolean;
+}
+
+/**
+ * One line per displayed node pair. A promoted block can carry both an
+ * `expands` edge and a derived `references` edge to the same node, which used
+ * to render as solid and dashed lines on top of each other.
+ */
+export function buildEdgeViews(
+  edges: Edge[],
+  focusId: string,
+  positions: Map<string, { x: number; y: number }>,
+): EdgeView[] {
+  const chosen = new Map<
+    string,
+    { id: string; dashed: boolean; from: { x: number; y: number }; to: { x: number; y: number } }
+  >();
+
+  for (const edge of edges) {
+    if (edge.from !== focusId && edge.to !== focusId) {
+      continue;
+    }
+
+    const from = positions.get(edge.from);
+    const to = positions.get(edge.to);
+    if (!from || !to || !insideColumns(from) || !insideColumns(to)) {
+      continue;
+    }
+
+    const key = [edge.from, edge.to].sort().join('\u0000');
+    const dashed = edge.type !== 'expands';
+    const existing = chosen.get(key);
+
+    // Keep the structural line when both kinds exist; otherwise the first one.
+    if (existing && (!existing.dashed || dashed)) {
+      continue;
+    }
+
+    chosen.set(key, { id: edge.id, dashed, from, to });
+  }
+
+  return [...chosen.values()].map(({ id, dashed, from, to }) => ({
+    id,
+    d: dashed ? curvedPath(from, to) : straightPath(from, to),
+    dashed,
+  }));
 }
 
 function straightPath(from: { x: number; y: number }, to: { x: number; y: number }): string {
