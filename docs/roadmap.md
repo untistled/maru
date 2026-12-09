@@ -104,7 +104,8 @@
    - 已完成：Atlas dense cluster 超过阈值显示 `+N` 卡，点击打开该 cluster 的完整列表。
    - 已完成：共享 NodeActionMenu（hover `⋯` + 右键）：打开文档、新建子节点、停泊/恢复、复制引用、定位、删除。
    - 已完成：Flow/Atlas 顶栏统一为停泊、搜索、更多、设置、窗口；节点专属动作移出顶栏。
-   - 待做：Atlas 自由位置的碰撞避让；NodeActionMenu 的键盘入口与屏幕阅读器复查。
+   - 已完成：NodeActionMenu 的 Shift+F10 / ContextMenu 键盘入口与 Escape 关闭。
+   - 待做：Atlas 自由位置的碰撞避让；屏幕阅读器完整复查。
 5. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
 
 ## 不变量
