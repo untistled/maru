@@ -104,6 +104,24 @@
       }
     </div>
 
+    @if (chrome.canToggleNative) {
+      <div class="settings-section">
+        <h3>窗口</h3>
+        <div class="settings-row">
+          <div>
+            <div>窗口标题栏</div>
+            <p>
+              默认使用 Maru 自绘标题栏。若 Snap
+              Layouts、输入法或窗口管理器有问题，可切回系统标题栏。
+            </p>
+          </div>
+          <button type="button" class="settings-link" (click)="toggleNativeTitlebar()">
+            {{ chrome.nativeTitlebar() ? '改用 Maru 标题栏' : '改用系统标题栏' }}
+          </button>
+        </div>
+      </div>
+    }
+
     <div class="settings-section">
       <h3>维护</h3>
       <div class="settings-row">

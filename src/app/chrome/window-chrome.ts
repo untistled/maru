@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 import {
   PhysicalPosition,
   PhysicalSize,
@@ -9,6 +9,7 @@ import {
 type WindowHandle = ReturnType<typeof getCurrentWindow>;
 
 const BOUNDS_KEY = 'maru.window.bounds';
+const NATIVE_TITLEBAR_KEY = 'maru.window.native-titlebar';
 const MIN_WIDTH = 960;
 const MIN_HEIGHT = 640;
 
@@ -17,6 +18,14 @@ interface WindowBounds {
   y: number;
   width: number;
   height: number;
+}
+
+function readNativeTitlebar(): boolean {
+  if (typeof localStorage === 'undefined') {
+    return false;
+  }
+
+  return localStorage.getItem(NATIVE_TITLEBAR_KEY) === '1';
 }
 
 /**
@@ -28,7 +37,9 @@ export class WindowChrome {
   readonly isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   readonly isMac =
     typeof navigator !== 'undefined' && /Mac/i.test(`${navigator.platform} ${navigator.userAgent}`);
-  readonly visible = this.isTauri && !this.isMac;
+  readonly canToggleNative = this.isTauri && !this.isMac;
+  readonly nativeTitlebar = signal(readNativeTitlebar());
+  readonly visible = computed(() => this.isTauri && !this.isMac && !this.nativeTitlebar());
   readonly maximized = signal(false);
 
   private readonly window: WindowHandle | null = this.isTauri ? getCurrentWindow() : null;
@@ -39,6 +50,7 @@ export class WindowChrome {
       return;
     }
 
+    void this.applyTitlebarPreference();
     void this.restoreBounds();
     void this.refreshMaximized();
     void this.window.onResized(() => {
@@ -46,6 +58,16 @@ export class WindowChrome {
       this.scheduleBoundsSave();
     });
     void this.window.onMoved(() => this.scheduleBoundsSave());
+  }
+
+  async setNativeTitlebar(enabled: boolean): Promise<void> {
+    if (!this.canToggleNative) {
+      return;
+    }
+
+    this.nativeTitlebar.set(enabled);
+    this.storeTitlebarPreference(enabled);
+    await this.applyTitlebarPreference();
   }
 
   async minimize(): Promise<void> {
@@ -71,7 +93,7 @@ export class WindowChrome {
    * empty titlebar space. Interactive children keep their normal clicks.
    */
   onTitlebarDoubleClick(event: MouseEvent): void {
-    if (!this.visible) {
+    if (!this.visible()) {
       return;
     }
 
@@ -83,6 +105,34 @@ export class WindowChrome {
 
     event.preventDefault();
     void this.toggleMaximize();
+  }
+
+  private async applyTitlebarPreference(): Promise<void> {
+    if (!this.canToggleNative || !this.window) {
+      return;
+    }
+
+    const desired = this.nativeTitlebar();
+
+    try {
+      await this.window.setDecorations(desired);
+      const actual = await this.window.isDecorated();
+
+      if (actual !== desired) {
+        // Keep the custom controls visible if the platform ignored the switch.
+        this.nativeTitlebar.set(actual);
+        this.storeTitlebarPreference(actual);
+      }
+    } catch {
+      this.nativeTitlebar.set(!desired);
+      this.storeTitlebarPreference(!desired);
+    }
+  }
+
+  private storeTitlebarPreference(enabled: boolean): void {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(NATIVE_TITLEBAR_KEY, enabled ? '1' : '0');
+    }
   }
 
   private scheduleBoundsSave(): void {

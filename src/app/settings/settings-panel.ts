@@ -1,4 +1,5 @@
 import { Component, effect, inject, signal } from '@angular/core';
+import { WindowChrome } from '../chrome/window-chrome';
 import { VaultService, type SnapshotInfo } from '../services/vault.service';
 import { SyncService } from '../sync/sync.service';
 import { HistoryService } from '../workbench/history.service';
@@ -14,6 +15,7 @@ export class SettingsPanel {
   readonly vault = inject(VaultService);
   readonly settings = inject(SettingsService);
   readonly sync = inject(SyncService);
+  readonly chrome = inject(WindowChrome);
 
   private readonly store = inject(WorkbenchStore);
   private readonly commands = inject(HistoryService);
@@ -32,10 +34,20 @@ export class SettingsPanel {
   }
 
   async refreshSnapshots(): Promise<void> {
+    if (!this.vault.root()) {
+      this.snapshots.set([]);
+      return;
+    }
+
     this.snapshots.set(await this.vault.listSnapshots());
   }
 
   async snapshotNow(): Promise<void> {
+    if (!this.vault.root()) {
+      this.status.set('请先打开 Vault');
+      return;
+    }
+
     const created = await this.vault.snapshotNow();
     this.status.set(created ? '已生成今日快照' : '今天已有快照');
     await this.refreshSnapshots();
@@ -85,6 +97,12 @@ export class SettingsPanel {
   disableSync(): void {
     this.sync.disable();
     this.status.set('已停止同步；本地 outbox 会保留');
+  }
+
+  async toggleNativeTitlebar(): Promise<void> {
+    const next = !this.chrome.nativeTitlebar();
+    await this.chrome.setNativeTitlebar(next);
+    this.status.set(next ? '已切换为系统标题栏' : '已切换为 Maru 标题栏');
   }
 
   deviceCount(): number {

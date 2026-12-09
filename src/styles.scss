@@ -475,6 +475,23 @@ app-window-controls {
   stroke-linecap: square;
 }
 
+.icon-btn:focus-visible,
+.ghost-btn:focus-visible,
+.window-controls button:focus-visible,
+.topbar-menu > summary:focus-visible,
+.menu-item:focus-visible,
+.atlas-view-menu > summary:focus-visible,
+.atlas-view-remove:focus-visible,
+.atlas-dock .chip:focus-visible {
+  outline: 1px solid var(--moss);
+  outline-offset: 2px;
+}
+
+.window-controls .window-close:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -3px;
+}
+
 .save-state {
   display: inline-flex;
   align-items: center;

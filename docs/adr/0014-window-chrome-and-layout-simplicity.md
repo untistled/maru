@@ -1,6 +1,6 @@
 # 0014 · 窗口 chrome 与界面简洁原则
 
-- 状态：已接受（M4，进行中）
+- 状态：已完成（M4；平台实机验收归入发布 QA）
 - 影响面：`src/app/chrome/`、`flow-real/`、`atlas-real/`、`styles.scss`、`tauri.*.conf.json`
 
 ## 背景
@@ -21,6 +21,8 @@
 - 平台配置放在 `tauri.windows.conf.json` / `tauri.linux.conf.json`，基础配置继续给 macOS 原生 chrome。
 - 窗口大小/位置保存在本地；恢复前检查是否仍与至少一个显示器有足够重叠，避免换屏后窗口跑到屏幕外。
 - 需要的窗口命令显式加入 `capabilities/default.json`，不依赖 core 的只读默认权限。
+- 设置里提供“改用系统标题栏”开关；切换失败或平台忽略时自动回到 Maru 标题栏并保留窗口控件。
+- 窗口按钮、菜单项、视图菜单和 dock chip 都有 `:focus-visible` 轮廓；窗口控制组有 `role="group"` 和 `aria-label`。
 
 ### 动作层级
 
@@ -45,6 +47,13 @@
 4. 不用重复入口：Flow/Atlas 切换只出现一次，搜索/文档/设置只出现一次。
 5. 窄窗口先收纳文字和次级动作，不改变信息结构。
 6. 视觉重量按“内容 > 上下文 > 主操作 > 次级操作”递减。
+
+## 验证
+
+- Windows 11 原生窗口截图：无边框、topbar 拖动区、窗口按钮、`⋯` 菜单和 Atlas dock 均正常。
+- 设置里的系统标题栏开关实测可以原生标题栏 ↔ Maru 标题栏来回切换，切换后窗口控件自动隐藏/恢复。
+- 窗口大小/位置跨重启恢复；换屏时会校验与显示器的重叠。
+- 前端 98 个单测、`bun run build`、`bunx tauri build --debug --no-bundle` 通过。
 
 ## 后果
 

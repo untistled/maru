@@ -4,8 +4,8 @@ import { WindowChrome } from './window-chrome';
 @Component({
   selector: 'app-window-controls',
   template: `
-    @if (chrome.visible) {
-      <div class="window-controls" aria-label="窗口控制">
+    @if (chrome.visible()) {
+      <div class="window-controls" role="group" aria-label="窗口控制">
         <button type="button" title="最小化" aria-label="最小化" (click)="chrome.minimize()">
           <svg viewBox="0 0 12 12" aria-hidden="true">
             <path d="M2 6.5h8" />
