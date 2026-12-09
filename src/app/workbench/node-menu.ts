@@ -1,5 +1,13 @@
-import { Component, ElementRef, HostListener, ViewChild, effect, inject } from '@angular/core';
-import { NodeMenuService } from './node-menu.service';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  ViewChild,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { ASSOCIATION_TYPES, NodeMenuService } from './node-menu.service';
 
 @Component({
   selector: 'app-node-menu',
@@ -36,62 +44,93 @@ import { NodeMenuService } from './node-menu.service';
         [style.left.px]="popup.x"
         [style.top.px]="popup.y"
       >
-        <div class="node-menu-title">{{ popup.node.title }}</div>
-        <button
-          type="button"
-          class="menu-item"
-          role="menuitem"
-          (click)="menu.openDocument(popup.node)"
-        >
-          打开文档
-        </button>
-        <button
-          type="button"
-          class="menu-item"
-          role="menuitem"
-          (click)="menu.createChild(popup.node)"
-        >
-          新建子节点
-        </button>
-        <button
-          type="button"
-          class="menu-item"
-          role="menuitem"
-          (click)="menu.togglePark(popup.node)"
-        >
-          {{ popup.node.status === 'parked' ? '恢复停泊' : '停泊' }}
-        </button>
-        <button
-          type="button"
-          class="menu-item"
-          role="menuitem"
-          (click)="menu.copyReference(popup.node)"
-        >
-          复制块引用
-        </button>
-        <button
-          type="button"
-          class="menu-item"
-          role="menuitem"
-          (click)="menu.locateInFlow(popup.node)"
-        >
-          在 Flow 中定位
-        </button>
-        <span class="menu-sep"></span>
-        <button
-          type="button"
-          class="menu-item danger"
-          role="menuitem"
-          (click)="menu.deleteNode(popup.node)"
-        >
-          删除节点
-        </button>
+        @if (relationOpen()) {
+          <div class="node-menu-title">关联类型</div>
+          @for (type of associationTypes; track type.value) {
+            <button
+              type="button"
+              class="menu-item"
+              role="menuitem"
+              (click)="menu.createAssociation(popup.node, type.value)"
+            >
+              {{ type.label }}
+            </button>
+          }
+          <span class="menu-sep"></span>
+          <button type="button" class="menu-item" role="menuitem" (click)="back()">返回</button>
+        } @else {
+          <div class="node-menu-title">{{ popup.node.title }}</div>
+          <button
+            type="button"
+            class="menu-item"
+            role="menuitem"
+            (click)="menu.openDocument(popup.node)"
+          >
+            打开文档
+          </button>
+          <button
+            type="button"
+            class="menu-item"
+            role="menuitem"
+            (click)="menu.exportNode(popup.node)"
+          >
+            导出 Markdown
+          </button>
+          <span class="menu-sep"></span>
+          <button
+            type="button"
+            class="menu-item"
+            role="menuitem"
+            (click)="menu.createChild(popup.node)"
+          >
+            新建子节点
+          </button>
+          <button type="button" class="menu-item" role="menuitem" (click)="openRelations()">
+            新建关联…
+          </button>
+          <span class="menu-sep"></span>
+          <button
+            type="button"
+            class="menu-item"
+            role="menuitem"
+            (click)="menu.togglePark(popup.node)"
+          >
+            {{ popup.node.status === 'parked' ? '恢复停泊' : '停泊' }}
+          </button>
+          <button
+            type="button"
+            class="menu-item"
+            role="menuitem"
+            (click)="menu.copyReference(popup.node)"
+          >
+            复制块引用
+          </button>
+          <button
+            type="button"
+            class="menu-item"
+            role="menuitem"
+            (click)="menu.locateInFlow(popup.node)"
+          >
+            在 Flow 中定位
+          </button>
+          <span class="menu-sep"></span>
+          <button
+            type="button"
+            class="menu-item danger"
+            role="menuitem"
+            (click)="menu.deleteNode(popup.node)"
+          >
+            删除节点
+          </button>
+        }
       </div>
     }
   `,
 })
 export class NodeMenu {
   readonly menu = inject(NodeMenuService);
+  readonly associationTypes = ASSOCIATION_TYPES;
+  readonly relationOpen = signal(false);
 
   @ViewChild('menuPanel')
   private panel?: ElementRef<HTMLElement>;
@@ -99,18 +138,42 @@ export class NodeMenu {
   constructor() {
     effect(() => {
       if (this.menu.menu()) {
-        window.setTimeout(() => {
-          this.panel?.nativeElement.querySelector<HTMLButtonElement>('.menu-item')?.focus();
-        }, 0);
+        this.focusFirst();
       }
     });
+
+    effect(() => {
+      if (!this.menu.menu()) {
+        this.relationOpen.set(false);
+      }
+    });
+
+    effect(() => {
+      if (this.relationOpen()) {
+        this.focusFirst();
+      }
+    });
+  }
+
+  openRelations(): void {
+    this.relationOpen.set(true);
+  }
+
+  back(): void {
+    this.relationOpen.set(false);
+    this.focusFirst();
   }
 
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape' && this.menu.menu()) {
-      this.menu.close();
       event.preventDefault();
+
+      if (this.relationOpen()) {
+        this.back();
+      } else {
+        this.menu.close();
+      }
       return;
     }
 
@@ -129,5 +192,11 @@ export class NodeMenu {
     const rect = card.getBoundingClientRect();
     this.menu.openById(id, rect.right - 12, rect.top + 12);
     event.preventDefault();
+  }
+
+  private focusFirst(): void {
+    window.setTimeout(() => {
+      this.panel?.nativeElement.querySelector<HTMLButtonElement>('.menu-item')?.focus();
+    }, 0);
   }
 }

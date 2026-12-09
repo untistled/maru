@@ -61,7 +61,6 @@ export class FlowReal implements OnInit {
   readonly parkOpen = signal(false);
   readonly parkDraft = signal('');
   readonly historyOpen = signal(false);
-  readonly relationOpen = signal(false);
   readonly assocOpen = signal(false);
   readonly searchOpen = signal(false);
   readonly searchQuery = signal('');
@@ -312,18 +311,6 @@ export class FlowReal implements OnInit {
     this.focus(node.id, 'replace');
   }
 
-  async exportCurrent(): Promise<void> {
-    const id = this.focusId();
-    if (!id) {
-      return;
-    }
-
-    const node = await this.vault.readNode(id);
-    if (node) {
-      await this.vault.exportNode(node);
-    }
-  }
-
   async importFile(): Promise<void> {
     if (!this.vault.isTauri) {
       return;
@@ -394,24 +381,6 @@ export class FlowReal implements OnInit {
     await this.createLinked(type, titles[type]);
   }
 
-  toggleRelation(): void {
-    if (!this.vault.manifest()) {
-      return;
-    }
-
-    this.parkOpen.set(false);
-    this.historyOpen.set(false);
-    this.assocOpen.set(false);
-    this.searchOpen.set(false);
-    this.docOpen.set(false);
-    this.relationOpen.set(!this.relationOpen());
-  }
-
-  chooseRelation(type: EdgeType): void {
-    this.relationOpen.set(false);
-    void this.newAssociation(type);
-  }
-
   toggleAssociations(): void {
     if (!this.associations().length) {
       return;
@@ -419,9 +388,9 @@ export class FlowReal implements OnInit {
 
     this.parkOpen.set(false);
     this.historyOpen.set(false);
-    this.relationOpen.set(false);
     this.searchOpen.set(false);
     this.docOpen.set(false);
+    this.takeawayOpen.set(false);
     this.assocOpen.set(!this.assocOpen());
   }
 
@@ -553,10 +522,10 @@ export class FlowReal implements OnInit {
     }
 
     this.parkOpen.set(false);
-    this.relationOpen.set(false);
     this.assocOpen.set(false);
     this.searchOpen.set(false);
     this.docOpen.set(false);
+    this.takeawayOpen.set(false);
     this.historyOpen.set(!this.historyOpen());
   }
 
@@ -567,8 +536,8 @@ export class FlowReal implements OnInit {
 
     this.parkOpen.set(false);
     this.historyOpen.set(false);
-    this.relationOpen.set(false);
     this.assocOpen.set(false);
+    this.takeawayOpen.set(false);
     const open = !this.searchOpen();
     this.searchOpen.set(open);
 
@@ -666,10 +635,10 @@ export class FlowReal implements OnInit {
     }
 
     this.historyOpen.set(false);
-    this.relationOpen.set(false);
     this.assocOpen.set(false);
     this.searchOpen.set(false);
     this.docOpen.set(false);
+    this.takeawayOpen.set(false);
     const open = !this.parkOpen();
     this.parkOpen.set(open);
 
@@ -777,9 +746,9 @@ export class FlowReal implements OnInit {
 
     this.parkOpen.set(false);
     this.historyOpen.set(false);
-    this.relationOpen.set(false);
     this.assocOpen.set(false);
     this.searchOpen.set(false);
+    this.takeawayOpen.set(false);
 
     if (this.focusId()) {
       this.docOpen.set(true);
@@ -794,9 +763,9 @@ export class FlowReal implements OnInit {
     if (this.focusId()) {
       this.parkOpen.set(false);
       this.historyOpen.set(false);
-      this.relationOpen.set(false);
       this.assocOpen.set(false);
       this.searchOpen.set(false);
+      this.takeawayOpen.set(false);
       this.docOpen.set(!this.docOpen());
     }
   }
@@ -808,7 +777,6 @@ export class FlowReal implements OnInit {
         this.docOpen() ||
         this.parkOpen() ||
         this.historyOpen() ||
-        this.relationOpen() ||
         this.assocOpen() ||
         this.searchOpen() ||
         this.takeawayOpen()
@@ -816,7 +784,6 @@ export class FlowReal implements OnInit {
         this.docOpen.set(false);
         this.parkOpen.set(false);
         this.historyOpen.set(false);
-        this.relationOpen.set(false);
         this.assocOpen.set(false);
         this.searchOpen.set(false);
         this.takeawayOpen.set(false);
@@ -883,7 +850,6 @@ export class FlowReal implements OnInit {
   private closeOverlays(): void {
     this.parkOpen.set(false);
     this.historyOpen.set(false);
-    this.relationOpen.set(false);
     this.assocOpen.set(false);
     this.searchOpen.set(false);
     this.takeawayOpen.set(false);

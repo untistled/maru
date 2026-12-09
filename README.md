@@ -167,13 +167,13 @@ bunx tauri dev
 
 - 用 vault 的 node summaries + `graph.json` 渲染当前节点 + 1 跳邻居。
 - 父节点在左、子节点在右、关联节点在上下；点击聚焦，双击打开 Document peek。
-- `新想法` 创建一个孤立节点；`+ 子节点` / `Enter` 创建子节点并写 `expands` 边。
-- `关联 ▾` / `Ctrl+Enter` 创建关联节点；类型可选 `relates` / `opposes` / `answers` / `cites`。
+- `新想法` 在 `⋯` 里创建一个孤立节点；`Enter` 或节点菜单「新建子节点」创建子节点并写 `expands` 边。
+- 节点菜单「新建关联…」可选 `relates` / `opposes` / `answers` / `cites`；`Ctrl+Enter` 用默认 `relates` 快速创建。
 - 关联最多显示 4 个（上/下各 2），超出进 `+N 关联` chip；不会再互相覆盖。
 - `停泊` / `P`：一行输入生成 parked 节点 + `relates` 边；Flow 自动隐藏 parked 节点；顶部计数 + popover 可查看/恢复。
-- 历史：`Alt+←/→` 前进后退；顶部“历史” popover 可直接跳转。
+- 历史：`Alt+←/→` 前进后退；底部线索栏的「历史」可直接跳转。
 - `Ctrl+K` 搜索节点并跳转；面包屑会对非 `expands` 跳转显示 `↷`；打开搜索不会关闭当前文档 peek。
-- 底部线索：当前路径 breadcrumb + 同层岔路下拉 + 返回。
+- 底部线索：当前路径 breadcrumb + 同层岔路下拉 + 历史 / 沉淀入口 + 返回。
 - `D` / 文档按钮打开右侧 peek，嵌入同一个 DocumentEditor；`Esc` 关闭。
 - 默认入口就是真实 Flow；`?mockup=1` 打开静态视觉壳。
 - 还没做：Atlas 语义缩放/LOD；搜索已能跳到块。

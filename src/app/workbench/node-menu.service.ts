@@ -13,6 +13,22 @@ interface NodeTarget {
   y: number;
 }
 
+export type AssociationType = 'relates' | 'opposes' | 'answers' | 'cites';
+
+export const ASSOCIATION_TYPES: { value: AssociationType; label: string }[] = [
+  { value: 'relates', label: '关联' },
+  { value: 'opposes', label: '反对' },
+  { value: 'answers', label: '回答' },
+  { value: 'cites', label: '引用' },
+];
+
+const ASSOCIATION_TITLES: Record<AssociationType, string> = {
+  relates: '未命名关联',
+  opposes: '未命名反对',
+  answers: '未命名回答',
+  cites: '未命名引用',
+};
+
 @Injectable({ providedIn: 'root' })
 export class NodeMenuService {
   private readonly vault = inject(VaultService);
@@ -70,7 +86,7 @@ export class NodeMenuService {
     this.menu.set({
       node,
       x: Math.max(8, Math.min(x, window.innerWidth - 220)),
-      y: Math.max(8, Math.min(y, window.innerHeight - 280)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 360)),
     });
   }
 
@@ -93,7 +109,7 @@ export class NodeMenuService {
     this.menu.set({
       node: target.node,
       x: Math.max(8, Math.min(target.x, window.innerWidth - 220)),
-      y: Math.max(8, Math.min(target.y, window.innerHeight - 280)),
+      y: Math.max(8, Math.min(target.y, window.innerHeight - 360)),
     });
   }
 
@@ -146,6 +162,52 @@ export class NodeMenuService {
       );
       this.store.focus(child.id, 'push');
       this.store.setMode('flow');
+    }
+
+    this.close();
+  }
+
+  async createAssociation(node: NodeSummary, type: AssociationType): Promise<void> {
+    if (!this.vault.isTauri) {
+      return;
+    }
+
+    const child = createNode({ title: ASSOCIATION_TITLES[type] });
+    const edge = createEdge({ from: node.id, to: child.id, type });
+    const result = await this.vault.apply(
+      [
+        { op: 'writeNode', node: toNodeFile(child) },
+        { op: 'addEdge', edge },
+      ],
+      'node.create+edge.create',
+    );
+
+    if (result) {
+      this.commands.record(
+        '新建关联',
+        [
+          { op: 'deleteNode', id: child.id },
+          { op: 'removeEdge', id: edge.id },
+        ],
+        [
+          { op: 'restoreNode', id: child.id },
+          { op: 'addEdge', edge },
+        ],
+      );
+      this.store.focus(child.id, 'push');
+      this.store.setMode('flow');
+    }
+
+    this.close();
+  }
+
+  async exportNode(node: NodeSummary): Promise<void> {
+    if (this.vault.isTauri) {
+      const full = await this.vault.readNode(node.id);
+
+      if (full) {
+        await this.vault.exportNode(full);
+      }
     }
 
     this.close();

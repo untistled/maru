@@ -91,7 +91,7 @@
 2. 设置与备份（已完成）：快照列表 / 恢复、立即备份、tombstone 清理；同步诊断已接入设置面板。
 3. **外观与窗口修饰（已完成）**：系统原生标题栏偏空，改为 Maru 自定义窗口 chrome，并按简洁原则收口布局。
    - 已完成：Windows/Linux `decorations: false`，topbar 兼作标题栏；拖拽区、双击最大化、最小化/最大化/关闭；macOS 保留原生 chrome。
-   - 已完成：Flow 顶栏只保留 5 个高频动作，关联/历史/沉淀/新想法/导入/导出/切换 Vault 收进 `⋯` 菜单。
+   - 已完成：Flow 顶栏只保留高频动作；节点动作收进 NodeActionMenu，历史/沉淀移到线索栏，`⋯` 只放新想法/导入/切换 Vault。
    - 已完成：上下文标题保留到 900px；Atlas minimap 移到右下、缩小并默认淡出，不再压住卡片。
    - 已完成：Atlas 左下“视图”和“筛选”合并为单条 dock；视图列表收进弹出菜单。
    - 已完成：窗口大小/位置保存在本地，恢复时校验是否仍在可用显示器内。
@@ -102,7 +102,7 @@
    - 已完成：全局搜索提到 App 级，Flow / Atlas 都能 `Ctrl+K`；Atlas 增加停泊入口。
    - 已完成：Flow 父母/子节点改为固定行高的可滚动列，滚动时边跟随；关联仍保留 4 + overflow。
    - 已完成：Atlas dense cluster 超过阈值显示 `+N` 卡，点击打开该 cluster 的完整列表。
-   - 已完成：共享 NodeActionMenu（hover `⋯` + 右键）：打开文档、新建子节点、停泊/恢复、复制引用、定位、删除。
+   - 已完成：共享 NodeActionMenu（hover `⋯` + 右键）：打开文档、导出 Markdown、新建子节点、新建关联、停泊/恢复、复制引用、定位、删除。
    - 已完成：Flow/Atlas 顶栏统一为停泊、搜索、更多、设置、窗口；节点专属动作移出顶栏。
    - 已完成：NodeActionMenu 的 Shift+F10 / ContextMenu 键盘入口与 Escape 关闭。
    - 已完成：Atlas 自由位置卡片碰撞避让（拖动中的卡片不强制移动）。
