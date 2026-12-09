@@ -237,7 +237,9 @@ export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
 
         return {
           id: edge.id,
-          d: edgePath(from, to),
+          // Structural links are straight so each one visibly aims at its card;
+          // the tapped S-curve made siblings overlap near the focus.
+          d: edge.type === 'expands' ? straightPath(from, to) : curvedPath(from, to),
           dashed: edge.type !== 'expands',
         };
       })
@@ -1044,7 +1046,11 @@ function insideColumns(point: { x: number; y: number }): boolean {
   return point.y >= 14 && point.y <= 86;
 }
 
-function edgePath(from: { x: number; y: number }, to: { x: number; y: number }): string {
+function straightPath(from: { x: number; y: number }, to: { x: number; y: number }): string {
+  return `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
+}
+
+function curvedPath(from: { x: number; y: number }, to: { x: number; y: number }): string {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
 
