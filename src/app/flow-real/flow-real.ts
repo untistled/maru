@@ -941,7 +941,7 @@ const COLUMN_ROW = 76;
  * Column cards are laid out in a scroll viewport of fixed row height. Edges
  * use the resulting centers, so scrolling the column moves its edges too.
  */
-function placeScrollColumn(
+export function placeScrollColumn(
   nodes: NodeSummary[],
   x: number,
   scrollTop: number,
