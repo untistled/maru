@@ -35,6 +35,8 @@ export class WorkbenchStore {
   readonly focusId = signal<string | null>(null);
   readonly path = signal<string[]>([]);
   readonly docOpen = signal(false);
+  readonly revealBlockId = signal<string | null>(null);
+  readonly parkRequested = signal(false);
   readonly history = signal<HistoryEntry[]>([]);
   readonly historyIndex = signal(-1);
 

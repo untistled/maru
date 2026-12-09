@@ -65,7 +65,7 @@
         >
           ↷
         </button>
-        <button type="button" class="icon-btn" (click)="toggleSearch()" title="搜索 (Ctrl+K)">
+        <button type="button" class="icon-btn" (click)="search.toggle()" title="搜索 (Ctrl+K)">
           ⌕
         </button>
         <button
@@ -224,43 +224,6 @@
       </div>
     }
 
-    @if (searchOpen()) {
-      <div class="flow-search-backdrop" (click)="searchOpen.set(false)"></div>
-      <div class="flow-search">
-        <input
-          #searchInput
-          class="flow-search-input"
-          [value]="searchQuery()"
-          placeholder="搜索节点…"
-          (input)="onSearchInput($event)"
-          (keydown.enter)="chooseFirstSearch()"
-          (keydown.escape)="searchOpen.set(false)"
-        />
-        <div class="flow-search-results">
-          @for (hit of searchResults(); track hit.nodeId) {
-            <button type="button" class="flow-search-item" (click)="chooseSearch(hit)">
-              <span class="flow-search-text">
-                <span class="flow-search-title">{{ hit.title }}</span>
-                @if (hit.snippet) {
-                  <span class="flow-search-snippet">{{ hit.snippet }}</span>
-                }
-              </span>
-              <span class="flow-search-kind">
-                {{ searchKind(hit.nodeId) }}
-                @if (!hit.titleMatch) {
-                  · 块
-                }
-              </span>
-            </button>
-          } @empty {
-            <div class="flow-search-empty">
-              {{ searching() ? '搜索中…' : '没有匹配的节点' }}
-            </div>
-          }
-        </div>
-      </div>
-    }
-
     @if (!vault.isTauri && !demo) {
       <div class="flow-welcome">
         <div class="flow-welcome-card">
@@ -305,7 +268,7 @@
         </div>
       </div>
     } @else {
-      <section class="screen flow active">
+      <section #flowStage class="screen flow active">
         <div class="enso-ring" aria-hidden="true">
           <svg viewBox="0 0 460 460">
             <path
@@ -328,17 +291,24 @@
 
         <div class="nodes">
           @if (layout(); as l) {
-            @for (placed of l.parents; track placed.node.id) {
-              <button
-                type="button"
-                class="node parent"
-                [style.left.%]="placed.x"
-                [style.top.%]="placed.y"
-                (click)="focus(placed.node.id)"
-                (dblclick)="openDoc(placed.node.id)"
+            @if (l.parents.length) {
+              <div
+                class="flow-column flow-parents"
+                role="group"
+                aria-label="父节点"
+                (scroll)="parentScroll.set($any($event.target).scrollTop)"
               >
-                <span class="node-title">{{ placed.node.title }}</span>
-              </button>
+                @for (placed of l.parents; track placed.node.id) {
+                  <button
+                    type="button"
+                    class="node parent"
+                    (click)="focus(placed.node.id)"
+                    (dblclick)="openDoc(placed.node.id)"
+                  >
+                    <span class="node-title">{{ placed.node.title }}</span>
+                  </button>
+                }
+              </div>
             }
 
             @for (placed of l.associations; track placed.node.id) {
@@ -365,17 +335,24 @@
               </button>
             }
 
-            @for (placed of l.children; track placed.node.id) {
-              <button
-                type="button"
-                class="node child"
-                [style.left.%]="placed.x"
-                [style.top.%]="placed.y"
-                (click)="focus(placed.node.id)"
-                (dblclick)="openDoc(placed.node.id)"
+            @if (l.children.length) {
+              <div
+                class="flow-column flow-children"
+                role="group"
+                aria-label="子节点"
+                (scroll)="childScroll.set($any($event.target).scrollTop)"
               >
-                <span class="node-title">{{ placed.node.title }}</span>
-              </button>
+                @for (placed of l.children; track placed.node.id) {
+                  <button
+                    type="button"
+                    class="node child"
+                    (click)="focus(placed.node.id)"
+                    (dblclick)="openDoc(placed.node.id)"
+                  >
+                    <span class="node-title">{{ placed.node.title }}</span>
+                  </button>
+                }
+              </div>
             }
 
             <button

@@ -1,10 +1,13 @@
 import {
+  AfterViewInit,
   Component,
   ElementRef,
   HostListener,
+  OnDestroy,
   OnInit,
   ViewChild,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -17,6 +20,7 @@ import { ensureUniqueNodeId, jsonToNode, markdownToNode } from '../core/import';
 import { toNodeFile } from '../core/serialization';
 import type { EdgeType } from '../core/types';
 import { DocumentEditor } from '../editor/document-editor';
+import { SearchService } from '../search/search.service';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary, type SearchHit } from '../services/vault.service';
 import { SettingsService } from '../settings/settings.service';
@@ -35,12 +39,13 @@ interface PlacedNode {
   templateUrl: './flow-real.html',
   styleUrl: './flow-real.scss',
 })
-export class FlowReal implements OnInit {
+export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
   readonly vault = inject(VaultService);
   readonly store = inject(WorkbenchStore);
   readonly commands = inject(HistoryService);
   readonly settings = inject(SettingsService);
   readonly chrome = inject(WindowChrome);
+  readonly search = inject(SearchService);
 
   readonly demo =
     !this.vault.isTauri && new URLSearchParams(window.location.search).get('demo') === '1';
@@ -61,11 +66,18 @@ export class FlowReal implements OnInit {
   readonly searchQuery = signal('');
   readonly searchResults = signal<SearchHit[]>([]);
   readonly searching = signal(false);
-  readonly revealBlockId = signal<string | null>(null);
+  readonly revealBlockId = this.store.revealBlockId;
   readonly takeawayOpen = signal(false);
   readonly takeawayDraft = signal('');
+  readonly stageHeight = signal(0);
+  readonly parentScroll = signal(0);
+  readonly childScroll = signal(0);
   private searchTimer: number | null = null;
   private searchSeq = 0;
+  private resizeObserver?: ResizeObserver;
+
+  @ViewChild('flowStage')
+  private flowStage?: ElementRef<HTMLElement>;
 
   @ViewChild('parkInput')
   private parkInput?: ElementRef<HTMLInputElement>;
@@ -184,8 +196,8 @@ export class FlowReal implements OnInit {
       return null;
     }
 
-    const parents = placeColumn(this.parents(), 18);
-    const children = placeColumn(this.children(), 71);
+    const parents = placeScrollColumn(this.parents(), 19, this.parentScroll(), this.stageHeight());
+    const children = placeScrollColumn(this.children(), 81, this.childScroll(), this.stageHeight());
     const assoc = placeAssociations(this.associations());
     const associations = assoc.placed;
     const positions = new Map<string, { x: number; y: number }>([[focus.id, { x: 43, y: 50 }]]);
@@ -217,7 +229,7 @@ export class FlowReal implements OnInit {
       .map((edge) => {
         const from = layout.positions.get(edge.from);
         const to = layout.positions.get(edge.to);
-        if (!from || !to) {
+        if (!from || !to || !insideColumns(from) || !insideColumns(to)) {
           return null;
         }
 
@@ -230,6 +242,15 @@ export class FlowReal implements OnInit {
       .filter((edge): edge is { id: string; d: string; dashed: boolean } => Boolean(edge));
   });
 
+  constructor() {
+    effect(() => {
+      if (this.store.parkRequested()) {
+        this.store.parkRequested.set(false);
+        queueMicrotask(() => this.togglePark());
+      }
+    });
+  }
+
   ngOnInit(): void {
     if (!this.vault.isTauri) {
       if (this.demo && !this.vault.manifest()) {
@@ -240,13 +261,9 @@ export class FlowReal implements OnInit {
         this.store.hydrate();
 
         if (new URLSearchParams(window.location.search).get('search') === '1') {
-          this.toggleSearch();
-
-          const query = new URLSearchParams(window.location.search).get('q');
-          if (query) {
-            this.searchQuery.set(query);
-            void this.runSearch(query);
-          }
+          const query = new URLSearchParams(window.location.search).get('q') ?? '';
+          this.search.query.set(query);
+          this.search.openSearch();
         }
       }
       return;
@@ -255,6 +272,26 @@ export class FlowReal implements OnInit {
     void this.vault.refresh().then(() => {
       this.store.hydrate();
     });
+  }
+
+  ngAfterViewInit(): void {
+    const element = this.flowStage?.nativeElement;
+
+    if (!element) {
+      return;
+    }
+
+    const measure = (): void => this.stageHeight.set(element.getBoundingClientRect().height);
+    measure();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(measure);
+      this.resizeObserver.observe(element);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.resizeObserver?.disconnect();
   }
 
   async openVault(): Promise<void> {
@@ -460,6 +497,8 @@ export class FlowReal implements OnInit {
     }
 
     this.closeOverlays();
+    this.parentScroll.set(0);
+    this.childScroll.set(0);
     this.store.focus(id, mode);
   }
 
@@ -469,11 +508,15 @@ export class FlowReal implements OnInit {
 
   back(): void {
     this.closeOverlays();
+    this.parentScroll.set(0);
+    this.childScroll.set(0);
     this.store.back();
   }
 
   forward(): void {
     this.closeOverlays();
+    this.parentScroll.set(0);
+    this.childScroll.set(0);
     this.store.forward();
   }
 
@@ -799,12 +842,6 @@ export class FlowReal implements OnInit {
       return;
     }
 
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-      this.toggleSearch();
-      event.preventDefault();
-      return;
-    }
-
     if (isTypingTarget(event.target)) {
       return;
     }
@@ -896,6 +933,36 @@ export class FlowReal implements OnInit {
   }
 }
 
+const COLUMN_TOP = 0.16;
+const COLUMN_HEIGHT = 0.68;
+const COLUMN_ROW = 76;
+
+/**
+ * Column cards are laid out in a scroll viewport of fixed row height. Edges
+ * use the resulting centers, so scrolling the column moves its edges too.
+ */
+function placeScrollColumn(
+  nodes: NodeSummary[],
+  x: number,
+  scrollTop: number,
+  stageHeight: number,
+): PlacedNode[] {
+  if (!nodes.length) {
+    return [];
+  }
+
+  if (stageHeight <= 0) {
+    return nodes.map((node) => ({ node, x, y: 50 }));
+  }
+
+  const top = stageHeight * COLUMN_TOP;
+
+  return nodes.map((node, index) => {
+    const center = top + index * COLUMN_ROW + COLUMN_ROW / 2 - scrollTop;
+    return { node, x, y: (center / stageHeight) * 100 };
+  });
+}
+
 function placeColumn(nodes: NodeSummary[], x: number): PlacedNode[] {
   if (nodes.length === 0) {
     return [];
@@ -962,6 +1029,10 @@ function placeAssociations(nodes: NodeSummary[]): {
     ],
     overflow: Math.max(0, nodes.length - visible.length),
   };
+}
+
+function insideColumns(point: { x: number; y: number }): boolean {
+  return point.y >= 14 && point.y <= 86;
 }
 
 function edgePath(from: { x: number; y: number }, to: { x: number; y: number }): string {

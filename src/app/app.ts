@@ -14,6 +14,8 @@ import { FlowReal } from './flow-real/flow-real';
 import { initMaruMockup } from './maru-mockup';
 import { VaultSpike } from './vault-spike/vault-spike';
 import { VaultService } from './services/vault.service';
+import { GlobalSearch } from './search/global-search';
+import { SearchService } from './search/search.service';
 import { SettingsPanel } from './settings/settings-panel';
 import { SyncService } from './sync/sync.service';
 import { CaptureService } from './workbench/capture.service';
@@ -21,7 +23,7 @@ import { WorkbenchStore } from './workbench/workbench.store';
 
 @Component({
   selector: 'app-root',
-  imports: [AtlasReal, CanvasSpike, EditorSpike, FlowReal, VaultSpike, SettingsPanel],
+  imports: [AtlasReal, CanvasSpike, EditorSpike, FlowReal, VaultSpike, GlobalSearch, SettingsPanel],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -29,6 +31,7 @@ export class App implements AfterViewInit {
   readonly store = inject(WorkbenchStore);
   readonly vault = inject(VaultService);
   readonly capture = inject(CaptureService);
+  readonly search = inject(SearchService);
   // Instantiated for its side effect: it owns the polling timer and transport.
   private readonly sync = inject(SyncService);
 
@@ -67,6 +70,18 @@ export class App implements AfterViewInit {
 
   @HostListener('document:keydown', ['$event'])
   onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.search.open()) {
+      event.preventDefault();
+      this.search.close();
+      return;
+    }
+
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault();
+      this.search.toggle();
+      return;
+    }
+
     if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'n') {
       event.preventDefault();
       this.capture.toggle();

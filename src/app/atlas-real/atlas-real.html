@@ -41,6 +41,12 @@
           </div>
         </details>
       }
+      <button type="button" class="park-chip" (click)="openParked()" title="停泊区">
+        停泊 <span class="park-num">{{ counts().parked }}</span>
+      </button>
+      <button type="button" class="icon-btn" (click)="search.toggle()" title="搜索 (Ctrl+K)">
+        ⌕
+      </button>
       <button type="button" class="icon-btn" (click)="settings.toggle()" title="设置">⚙</button>
     </div>
 
@@ -113,33 +119,47 @@
           </svg>
 
           <div class="atlas-cards">
-            @for (placed of placedNodes(); track placed.node.id) {
-              <button
-                type="button"
-                class="atlas-card atlas-node"
-                [class.question]="placed.node.kind === 'question'"
-                [class.source]="placed.node.kind === 'source'"
-                [class.parked]="placed.node.status === 'parked'"
-                [class.dense]="placed.dense"
-                [class.selected]="selectedId() === placed.node.id"
-                [style.left.%]="placed.x"
-                [style.top.%]="placed.y"
-                [style.width.%]="placed.width"
-                (pointerdown)="onNodePointerDown($event, placed)"
-                (click)="select(placed.node.id)"
-                (dblclick)="openInFlow(placed.node.id)"
-              >
-                <span class="kind">
-                  {{ kindLabel(placed.node.kind) }}
-                  @if (placed.node.status === 'parked') {
-                    <span class="parked-tag">parked</span>
+            @for (placed of placedNodes(); track placed.node.id + ':' + (placed.overflow ?? 0)) {
+              @if (placed.overflow) {
+                <button
+                  type="button"
+                  class="atlas-card atlas-more"
+                  [style.left.%]="placed.x"
+                  [style.top.%]="placed.y"
+                  [style.width.%]="placed.width"
+                  (click)="openCluster(placed.kind)"
+                >
+                  <span class="kind">MORE · {{ kindLabel(placed.node.kind) }}</span>
+                  <span class="atlas-node-title">还有 {{ placed.overflow }} 个</span>
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="atlas-card atlas-node"
+                  [class.question]="placed.node.kind === 'question'"
+                  [class.source]="placed.node.kind === 'source'"
+                  [class.parked]="placed.node.status === 'parked'"
+                  [class.dense]="placed.dense"
+                  [class.selected]="selectedId() === placed.node.id"
+                  [style.left.%]="placed.x"
+                  [style.top.%]="placed.y"
+                  [style.width.%]="placed.width"
+                  (pointerdown)="onNodePointerDown($event, placed)"
+                  (click)="select(placed.node.id)"
+                  (dblclick)="openInFlow(placed.node.id)"
+                >
+                  <span class="kind">
+                    {{ kindLabel(placed.node.kind) }}
+                    @if (placed.node.status === 'parked') {
+                      <span class="parked-tag">parked</span>
+                    }
+                  </span>
+                  <span class="atlas-node-title">{{ placed.node.title }}</span>
+                  @if (placed.node.kind === 'question') {
+                    <span class="seal">?</span>
                   }
-                </span>
-                <span class="atlas-node-title">{{ placed.node.title }}</span>
-                @if (placed.node.kind === 'question') {
-                  <span class="seal">?</span>
-                }
-              </button>
+                </button>
+              }
             }
           </div>
         </div>
@@ -258,6 +278,27 @@
             <button type="button" class="chip atlas-clear" (click)="clearFilters()">清除</button>
           }
         </div>
+
+        @if (clusterList(); as list) {
+          <aside class="atlas-cluster-list">
+            <div class="atlas-cluster-head">
+              <span class="atlas-inspector-kicker">
+                {{ kindLabel(list.kind) }} · {{ list.nodes.length }} 个
+              </span>
+              <button type="button" class="atlas-cluster-close" (click)="closeCluster()">×</button>
+            </div>
+            <div class="atlas-cluster-items">
+              @for (node of list.nodes; track node.id) {
+                <button type="button" class="atlas-cluster-item" (click)="selectClusterNode(node)">
+                  <span>{{ node.title }}</span>
+                  @if (node.status === 'parked') {
+                    <span class="parked-tag">parked</span>
+                  }
+                </button>
+              }
+            </div>
+          </aside>
+        }
 
         @if (selected(); as node) {
           <aside class="atlas-inspector">

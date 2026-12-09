@@ -14,6 +14,7 @@ import {
 import { WindowChrome } from '../chrome/window-chrome';
 import { WindowControls } from '../chrome/window-controls';
 import type { Camera, NodeKind, SavedView } from '../core/types';
+import { SearchService } from '../search/search.service';
 import { createView, upsertView } from '../core/graph';
 import { demoManifest } from '../services/demo-vault';
 import { VaultService, type NodeSummary } from '../services/vault.service';
@@ -50,6 +51,8 @@ interface PlacedNode {
   width: number;
   dense: boolean;
   free: boolean;
+  /** Present on the "+N" card that replaces a dense cluster tail. */
+  overflow?: number;
 }
 
 interface AtlasEdge {
@@ -61,6 +64,7 @@ interface AtlasEdge {
 
 const DAY = 24 * 60 * 60 * 1000;
 const RECENT_WINDOW_DAYS = 7;
+const MAX_GRID_CARDS = 9;
 
 const CLUSTERS: Record<ClusterKind, ClusterBox> = {
   question: { x0: 6, y0: 15, x1: 42, y1: 62, cols: 2 },
@@ -91,6 +95,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   readonly store = inject(WorkbenchStore);
   readonly settings = inject(SettingsService);
   readonly chrome = inject(WindowChrome);
+  readonly search = inject(SearchService);
 
   @ViewChild('atlasStage')
   private stage?: ElementRef<HTMLElement>;
@@ -109,6 +114,7 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   readonly stageSize = signal<StageSize>({ width: 1, height: 1 });
   readonly saveViewOpen = signal(false);
   readonly viewName = signal('');
+  readonly clusterList = signal<{ kind: ClusterKind; nodes: NodeSummary[] } | null>(null);
 
   readonly viewport = computed(() => visibleWorldRect(this.camera(), this.stageSize()));
   readonly savedViews = computed(() =>
@@ -220,17 +226,20 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
       const sorted = [...grid].sort((a, b) =>
         (b.lastTouchedAt || b.updatedAt).localeCompare(a.lastTouchedAt || a.updatedAt),
       );
-      const cols = Math.max(1, Math.min(box.cols, sorted.length));
-      const rows = Math.ceil(sorted.length / cols);
+      const visible = sorted.length > MAX_GRID_CARDS ? sorted.slice(0, MAX_GRID_CARDS - 1) : sorted;
+      const hidden = sorted.length > MAX_GRID_CARDS ? sorted.slice(MAX_GRID_CARDS - 1) : [];
+      const layoutCount = visible.length + (hidden.length ? 1 : 0);
+      const cols = Math.max(1, Math.min(box.cols, layoutCount));
+      const rows = Math.ceil(layoutCount / cols);
       const slotW = (box.x1 - box.x0) / cols;
       const slotH = (box.y1 - box.y0) / rows;
       const dense = rows > 4 || sorted.length > 9;
 
-      sorted.forEach((node, index) => {
+      const placeAt = (node: NodeSummary, index: number, overflow?: number): PlacedNode => {
         const col = index % cols;
         const row = Math.floor(index / cols);
 
-        placed.push({
+        return {
           node,
           kind,
           x: box.x0 + slotW * (col + 0.5),
@@ -238,8 +247,15 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
           width: slotW * 0.9,
           dense,
           free: false,
-        });
-      });
+          ...(overflow ? { overflow } : {}),
+        };
+      };
+
+      visible.forEach((node, index) => placed.push(placeAt(node, index)));
+
+      if (hidden.length) {
+        placed.push(placeAt(hidden[0], visible.length, hidden.length));
+      }
     }
 
     return placed;
@@ -248,8 +264,9 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
   readonly clusterLabels = computed(() => {
     const counts = new Map<ClusterKind, number>();
 
-    for (const placed of this.placedNodes()) {
-      counts.set(placed.kind, (counts.get(placed.kind) ?? 0) + 1);
+    for (const node of this.visibleNodes()) {
+      const kind = node.kind as ClusterKind;
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
 
     return (Object.keys(CLUSTERS) as ClusterKind[])
@@ -645,10 +662,33 @@ export class AtlasReal implements OnInit, AfterViewInit, OnDestroy {
 
   clearFilters(): void {
     this.filters.set([]);
+    this.clusterList.set(null);
+  }
+
+  openCluster(kind: ClusterKind): void {
+    this.selectedId.set(null);
+    this.clusterList.set({
+      kind,
+      nodes: this.visibleNodes().filter((node) => node.kind === kind),
+    });
+  }
+
+  closeCluster(): void {
+    this.clusterList.set(null);
+  }
+
+  selectClusterNode(node: NodeSummary): void {
+    this.selectedId.set(node.id);
+    this.clusterList.set(null);
   }
 
   select(id: string): void {
     this.selectedId.set(this.selectedId() === id ? null : id);
+  }
+
+  openParked(): void {
+    this.store.parkRequested.set(true);
+    this.store.setMode('flow');
   }
 
   openInFlow(id: string): void {

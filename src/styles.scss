@@ -872,6 +872,76 @@ app-window-controls {
   opacity: 0.78;
 }
 
+/* Many children/parents scroll in their own column instead of shrinking. */
+.flow-column {
+  position: absolute;
+  top: 16%;
+  z-index: 2;
+  display: flex;
+  width: 24%;
+  height: 68%;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 12px,
+    #000 calc(100% - 12px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 12px,
+    #000 calc(100% - 12px),
+    transparent 100%
+  );
+}
+
+.flow-column::-webkit-scrollbar {
+  width: 4px;
+}
+
+.flow-column::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--hairline-strong);
+}
+
+.flow-column::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.flow-parents {
+  left: 7%;
+}
+
+.flow-children {
+  left: 69%;
+}
+
+.flow-column .node {
+  position: relative;
+  left: auto;
+  top: auto;
+  width: 100%;
+  flex: 0 0 auto;
+  transform: none;
+}
+
+.flow-column .node:hover {
+  transform: translateY(-2px);
+}
+
+.flow-column .node.parent,
+.flow-column .node.child {
+  width: 100%;
+}
+
 .node.selected {
   outline: 1.5px solid var(--moss);
   outline-offset: 5px;
@@ -1117,6 +1187,22 @@ app-window-controls {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+.atlas-card.atlas-more {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.atlas-card.atlas-more:hover {
+  border-color: var(--moss);
+  color: var(--ink-2);
+  box-shadow: var(--shadow-sm);
 }
 
 .atlas-card.question {

@@ -358,6 +358,69 @@
   box-shadow: var(--shadow-md);
 }
 
+.atlas-cluster-list {
+  position: absolute;
+  right: 28px;
+  bottom: 24px;
+  z-index: 7;
+  display: flex;
+  width: 280px;
+  max-height: 46%;
+  flex-direction: column;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.atlas-cluster-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.atlas-cluster-close {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.atlas-cluster-items {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  overflow-y: auto;
+}
+
+.atlas-cluster-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--serif);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.atlas-cluster-item:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
 .atlas-inspector-kicker {
   margin-bottom: 7px;
   color: var(--clay);
