@@ -86,88 +86,99 @@
       }
     </div>
 
-    <div class="settings-section">
-      <div class="settings-section-head">
-        <h3>同步</h3>
-        @if (sync.syncDir()) {
-          <div class="settings-actions">
-            <button type="button" class="settings-link" (click)="syncNow()">立即同步</button>
-            <button type="button" class="settings-link" (click)="compactSync()">压缩日志</button>
+    @if (syncVisible) {
+      <div class="settings-section">
+        <div class="settings-section-head">
+          <h3>同步</h3>
+          @if (sync.syncDir()) {
+            <div class="settings-actions">
+              <button type="button" class="settings-link" (click)="syncNow()">立即同步</button>
+              <button type="button" class="settings-link" (click)="compactSync()">压缩日志</button>
+            </div>
+          }
+        </div>
+
+        @if (!sync.syncDir()) {
+          <p class="settings-empty">
+            选择你已有的同步文件夹（Dropbox / iCloud / Syncthing 等，建议放在 vault 之外）。Maru
+            只写追加日志，不接管文件夹里的其他内容。
+          </p>
+          <button type="button" class="settings-link" (click)="chooseSyncDir()">
+            选择同步文件夹
+          </button>
+        } @else {
+          <p class="settings-empty sync-path">{{ sync.syncDir() }}</p>
+          <ul class="settings-list">
+            <li>
+              <span class="settings-date">本设备</span>
+              <span class="settings-count">{{ shortId(sync.identity()?.deviceId) }}</span>
+            </li>
+            <li>
+              <span class="settings-date">Vault ID</span>
+              <span class="settings-count sync-id">{{ sync.identity()?.vaultId ?? '—' }}</span>
+            </li>
+            <li>
+              <span class="settings-date">待推送</span>
+              <span class="settings-count">{{ sync.status()?.pending ?? 0 }} 条</span>
+            </li>
+            <li>
+              <span class="settings-date">其他设备</span>
+              <span class="settings-count">{{ deviceCount() }} 台</span>
+            </li>
+            <li>
+              <span class="settings-date">上次推送</span>
+              <span class="settings-count">{{ stamp(sync.status()?.lastPushAt) }}</span>
+            </li>
+            <li>
+              <span class="settings-date">上次拉取</span>
+              <span class="settings-count">{{ stamp(sync.status()?.lastPullAt) }}</span>
+            </li>
+            <li>
+              <span class="settings-date">日志代次</span>
+              <span class="settings-count">
+                g{{ sync.status()?.sharedGeneration ?? 0 }} · 快照
+                {{ stamp(sync.status()?.checkpointAt) }}
+              </span>
+            </li>
+          </ul>
+
+          @if (vault.root() && vault.nodes().length === 0) {
+            <div class="settings-row">
+              <div>
+                <div>加入现有 Vault</div>
+                <p>输入另一台设备设置里显示的 Vault ID；只允许加入空 vault。</p>
+              </div>
+              <input
+                class="settings-input"
+                [value]="joinVaultId()"
+                placeholder="01J…"
+                aria-label="要加入的 Vault ID"
+                (input)="joinVaultId.set($any($event.target).value)"
+              />
+              <button type="button" class="settings-link" (click)="joinExistingVault()">
+                加入
+              </button>
+            </div>
+          }
+
+          <div class="settings-row">
+            <button type="button" class="settings-link" (click)="chooseSyncDir()">
+              更换文件夹
+            </button>
+            <button type="button" class="settings-link" (click)="disableSync()">停止同步</button>
           </div>
+        }
+
+        @if (sync.lastError(); as error) {
+          <p class="settings-error">{{ error }}</p>
         }
       </div>
-
-      @if (!sync.syncDir()) {
-        <p class="settings-empty">
-          选择你已有的同步文件夹（Dropbox / iCloud / Syncthing 等，建议放在 vault 之外）。Maru
-          只写追加日志，不接管文件夹里的其他内容。
-        </p>
-        <button type="button" class="settings-link" (click)="chooseSyncDir()">
-          选择同步文件夹
-        </button>
-      } @else {
-        <p class="settings-empty sync-path">{{ sync.syncDir() }}</p>
-        <ul class="settings-list">
-          <li>
-            <span class="settings-date">本设备</span>
-            <span class="settings-count">{{ shortId(sync.identity()?.deviceId) }}</span>
-          </li>
-          <li>
-            <span class="settings-date">Vault ID</span>
-            <span class="settings-count sync-id">{{ sync.identity()?.vaultId ?? '—' }}</span>
-          </li>
-          <li>
-            <span class="settings-date">待推送</span>
-            <span class="settings-count">{{ sync.status()?.pending ?? 0 }} 条</span>
-          </li>
-          <li>
-            <span class="settings-date">其他设备</span>
-            <span class="settings-count">{{ deviceCount() }} 台</span>
-          </li>
-          <li>
-            <span class="settings-date">上次推送</span>
-            <span class="settings-count">{{ stamp(sync.status()?.lastPushAt) }}</span>
-          </li>
-          <li>
-            <span class="settings-date">上次拉取</span>
-            <span class="settings-count">{{ stamp(sync.status()?.lastPullAt) }}</span>
-          </li>
-          <li>
-            <span class="settings-date">日志代次</span>
-            <span class="settings-count">
-              g{{ sync.status()?.sharedGeneration ?? 0 }} · 快照
-              {{ stamp(sync.status()?.checkpointAt) }}
-            </span>
-          </li>
-        </ul>
-
-        @if (vault.root() && vault.nodes().length === 0) {
-          <div class="settings-row">
-            <div>
-              <div>加入现有 Vault</div>
-              <p>输入另一台设备设置里显示的 Vault ID；只允许加入空 vault。</p>
-            </div>
-            <input
-              class="settings-input"
-              [value]="joinVaultId()"
-              placeholder="01J…"
-              aria-label="要加入的 Vault ID"
-              (input)="joinVaultId.set($any($event.target).value)"
-            />
-            <button type="button" class="settings-link" (click)="joinExistingVault()">加入</button>
-          </div>
-        }
-
-        <div class="settings-row">
-          <button type="button" class="settings-link" (click)="chooseSyncDir()">更换文件夹</button>
-          <button type="button" class="settings-link" (click)="disableSync()">停止同步</button>
-        </div>
-      }
-
-      @if (sync.lastError(); as error) {
-        <p class="settings-error">{{ error }}</p>
-      }
-    </div>
+    } @else {
+      <div class="settings-section">
+        <h3>同步</h3>
+        <p class="settings-empty">多设备同步在测试版暂未开放。</p>
+      </div>
+    }
 
     @if (chrome.canToggleNative) {
       <div class="settings-section">
@@ -202,6 +213,17 @@
         } @else {
           <button type="button" class="settings-link" (click)="confirmPurge.set(true)">清理</button>
         }
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <h3>诊断</h3>
+      <div class="settings-row">
+        <div>
+          <div>日志</div>
+          <p>本地日志，最多 5 MB × 5 份，不会上传。遇到问题时附上日志。</p>
+        </div>
+        <button type="button" class="settings-link" (click)="openLogs()">打开日志文件夹</button>
       </div>
     </div>
 

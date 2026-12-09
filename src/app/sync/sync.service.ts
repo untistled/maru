@@ -1,5 +1,6 @@
 import { DestroyRef, Injectable, computed, effect, inject } from '@angular/core';
 import { VaultService } from '../services/vault.service';
+import { syncAvailable } from './sync.feature';
 import { SyncTransport, type SyncCompactResult } from './sync-transport.service';
 
 const POLL_MS = 5000;
@@ -31,6 +32,10 @@ export class SyncService {
   private compacting = false;
 
   constructor() {
+    if (!syncAvailable()) {
+      return;
+    }
+
     effect(() => {
       const root = this.vault.manifest()?.root ?? null;
       const dir = this.syncDir();
@@ -76,6 +81,10 @@ export class SyncService {
   }
 
   async syncNow(): Promise<void> {
+    if (!syncAvailable()) {
+      return;
+    }
+
     await this.ready;
 
     if (this.syncDir()) {
@@ -84,6 +93,10 @@ export class SyncService {
   }
 
   async joinExisting(vaultId: string): Promise<boolean> {
+    if (!syncAvailable()) {
+      return false;
+    }
+
     if (!(await this.transport.joinVault(vaultId))) {
       return false;
     }
@@ -96,6 +109,10 @@ export class SyncService {
   }
 
   async compactNow(): Promise<SyncCompactResult | null> {
+    if (!syncAvailable()) {
+      return null;
+    }
+
     await this.ready;
     await this.vault.flushForSync();
     await this.transport.flush();
@@ -103,6 +120,10 @@ export class SyncService {
   }
 
   async chooseDir(): Promise<boolean> {
+    if (!syncAvailable()) {
+      return false;
+    }
+
     const chosen = await this.transport.chooseDir();
 
     if (chosen) {
@@ -118,7 +139,7 @@ export class SyncService {
   }
 
   async runCycle(): Promise<void> {
-    if (this.running || !this.syncDir()) {
+    if (!syncAvailable() || this.running || !this.syncDir()) {
       return;
     }
 

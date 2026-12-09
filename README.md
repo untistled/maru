@@ -7,9 +7,17 @@ Maru 想解决的不是“怎么画一张更漂亮的思维导图”，而是：
 - **Flow**：聚焦当前思考点，只显示直接邻居；用线索、停泊和原地展开保持心流。
 - **Atlas**：全景、检索、整理和知识库操作；所有“整理态”的功能都留在这里，不侵入 Flow。
 
-当前仓库是 **M0–M3 已完成、M4 进行中**：默认入口是真实 Flow（Tauri 里用 vault 数据），顶部可切到真实 Atlas；静态视觉壳保留在 `?mockup=1`。M1 的 core domain、vault repository、真实 TipTap 编辑器、Flow/线索/停泊/历史都已落地；M2 的 Atlas 第一版和 SQLite FTS5 搜索、M3 的导入/提升/撤销/快照、M4 的 Y.Doc 文本真相与 A1 文件同步都已接。
+当前仓库是 **M0–M3 已完成、M4 发布准备中（0.1.0 Beta）**：默认入口是真实 Flow（Tauri 里用 vault 数据），顶部可切到真实 Atlas；静态视觉壳保留在 `?mockup=1`。M1 的 core domain、vault repository、真实 TipTap 编辑器、Flow/线索/停泊/历史都已落地；M2 的 Atlas 第一版和 SQLite FTS5 搜索、M3 的导入/提升/撤销/快照、M4 的 Y.Doc 文本真相与 A1 文件同步都已接；A1 多设备同步在 0.1.0 Beta 中暂未开放。
 
 发布构建、签名、自动更新预留步骤和回滚方式见 [`docs/release.md`](docs/release.md)；大 Vault 基准见 [`docs/performance.md`](docs/performance.md)；无障碍走查清单见 [`docs/accessibility.md`](docs/accessibility.md)。
+
+## 0.1.0 测试版
+
+- 平台：Windows 10/11 x64（未签名 NSIS）；Linux 由维护者在 Arch 上构建 AppImage / pacman。
+- 不发布 macOS。
+- 手动从 GitHub Releases 下载，不带自动更新。
+- 多设备同步暂未开放；代码保留，重新启用与验收见 [`docs/sync-acceptance.md`](docs/sync-acceptance.md)。
+- 本地日志最多 5 MB × 5 份，只写本机，不上传。
 
 ## 预览
 
@@ -90,7 +98,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
 - [x] 45 个 Rust 测试（44 通过 + 1 个 ignored 大 Vault 基准；含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
-- [x] core 27 + import 6 + base64 1 + yjs 5 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 6 + atlas 2 + onboarding 6 + sync 11 + demo 1 + shell 1 = 115 个前端单测。
+- [x] core 27 + import 6 + base64 1 + yjs 5 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 6 + atlas 2 + onboarding 6 + sync 14 + demo 1 + shell 1 = 118 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
 - [x] 线索 breadcrumb + 同层岔路下拉 + 返回。
 - [x] 关联节点创建（`relates` / `opposes` / `answers` / `cites`）。
@@ -157,7 +165,7 @@ Vault spike 的 Editor tab 现在就是真实 TipTap 编辑器：
 - 块被删除时不是硬删，而是写 `deletedAt` tombstone。
 - `inline` 保存 TipTap inline JSON（marks / block refs / node links）；`content` 保存纯文本，供搜索。
 - 切换 Editor → JSON 前会先 flush 保存。
-- 8 个 Node↔doc 转换测试 + 1 个编辑器装配测试；前端总计 115 tests。
+- 8 个 Node↔doc 转换测试 + 1 个编辑器装配测试；前端总计 118 tests。
 
 ## M1 真实 Flow
 
@@ -326,3 +334,12 @@ docs/                     产品概览、路线图与 ADR
 - 父/子节点数量暂无上限：列内超过约 6–8 个会变拥挤，已归入“外观优化阶段”，不阻塞主线。
 - 中文 IME 已在 Tauri 手动通过；字体 M0 保持系统 fallback。
 - 搜索、同步、移动端都不在 M0。
+
+## 许可证
+
+- 代码：**AGPL-3.0-only**，见 [`LICENSE`](LICENSE)。
+- 文档与截图：**CC BY 4.0**，见 [`LICENSE-DOCS`](LICENSE-DOCS)。
+- 名称与 logo：见 [`TRADEMARKS.md`](TRADEMARKS.md)。
+- 版权：`Copyright (C) 2026 untistled`。
+- 贡献：DCO，见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+- AGPL 允许商业使用，但衍生作品和网络服务必须按 AGPL 开源。

@@ -2,9 +2,9 @@
 name = "maru"
 version = "0.1.0"
 description = "Maru — a quiet, offline, graph-first thinking tool"
-authors = ["Maru"]
-license = ""
-repository = ""
+authors = ["untistled"]
+license = "AGPL-3.0-only"
+repository = "https://github.com/untistled/maru"
 edition = "2024"
 rust-version = "1.92"
 

@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Maru",
   "version": "0.1.0",
-  "identifier": "com.maru.desktop",
+  "identifier": "io.github.untistled.maru",
   "build": {
     "frontendDist": "../dist/maru/browser",
     "devUrl": "http://127.0.0.1:4200",
@@ -29,8 +29,10 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "publisher": "Maru",
-    "copyright": "© 2026 Maru",
+    "publisher": "untistled",
+    "homepage": "https://github.com/untistled/maru",
+    "copyright": "© 2026 untistled",
+    "licenseFile": "../LICENSE",
     "category": "Productivity",
     "shortDescription": "A quiet, offline, graph-first thinking tool.",
     "longDescription": "Maru is a local-first thinking tool for connecting notes and following trains of thought. No accounts, no cloud, no AI.",

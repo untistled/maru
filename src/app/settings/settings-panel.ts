@@ -1,8 +1,10 @@
 import { Component, effect, inject, signal } from '@angular/core';
+import { invoke } from '@tauri-apps/api/core';
 import { WindowChrome } from '../chrome/window-chrome';
 import { OnboardingService } from '../onboarding/onboarding.service';
 import { ThemeService, type Theme } from '../onboarding/theme.service';
 import { VaultService, type SnapshotInfo } from '../services/vault.service';
+import { syncAvailable } from '../sync/sync.feature';
 import { SyncService } from '../sync/sync.service';
 import { HistoryService } from '../workbench/history.service';
 import { WorkbenchStore } from '../workbench/workbench.store';
@@ -20,6 +22,7 @@ export class SettingsPanel {
   readonly chrome = inject(WindowChrome);
   readonly onboarding = inject(OnboardingService);
   readonly theme = inject(ThemeService);
+  readonly syncVisible = syncAvailable();
 
   private readonly store = inject(WorkbenchStore);
   private readonly commands = inject(HistoryService);
@@ -90,6 +93,19 @@ export class SettingsPanel {
   openGuide(): void {
     this.settings.close();
     this.onboarding.openGuide();
+  }
+
+  async openLogs(): Promise<void> {
+    if (!this.vault.isTauri) {
+      return;
+    }
+
+    try {
+      await invoke('open_logs_dir');
+      this.status.set('已打开日志文件夹');
+    } catch (error) {
+      this.status.set(String(error));
+    }
   }
 
   async chooseSyncDir(): Promise<void> {

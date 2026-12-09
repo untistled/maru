@@ -1,6 +1,11 @@
 {
   "name": "maru",
-  "version": "0.0.0",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/untistled/maru.git"
+  },
   "scripts": {
     "ng": "ng",
     "start": "ng serve",

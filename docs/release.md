@@ -2,6 +2,16 @@
 
 这份文档只描述发布流程，不包含证书、私钥或更新服务器凭据。
 
+## 0.1.0 Beta（当前）
+
+- 包名：`io.github.untistled.maru`；版本：`0.1.0`。
+- Windows 10/11 x64：未签名 NSIS，附 SHA-256；接受 SmartScreen 提示。
+- Linux：由维护者在 Arch 上构建 AppImage / pacman，自行发布。
+- macOS：不发布。
+- 更新：手动从 GitHub Releases 下载，不带自动更新。
+- 多设备同步暂未开放。
+- 代码签名、macOS 公证、Tauri updater 都是后续版本。
+
 ## 版本号
 
 发布前同时更新：
@@ -29,15 +39,17 @@ bunx tauri build --bundles nsis
 # macOS
 bunx tauri build --bundles dmg
 
-# Linux
-bunx tauri build --bundles deb,appimage
+# Linux（Arch 维护者）
+bunx tauri build --bundles appimage,pacman
 ```
+
+`pacman` 产物是包含 `PKGBUILD` / `.SRCINFO` 的 `.tar.gz`，可在 Arch 上 `makepkg` 安装或发布到 AUR；需要二进制包时再在 Arch 上生成 `.pkg.tar.zst`。
 
 平台配置：
 
 - `src-tauri/tauri.windows.conf.json`：NSIS、当前用户安装、简体中文 / English、禁止降级。
-- `src-tauri/tauri.linux.conf.json`：deb + AppImage。
-- macOS 使用基础配置，产出 `.app` / `.dmg`。
+- `src-tauri/tauri.linux.conf.json`：AppImage + pacman。
+- macOS 使用基础配置，产出 `.app` / `.dmg`；0.1.0 Beta 不发布。
 
 构建产物在 `src-tauri/target/release/bundle/`。
 
@@ -56,7 +68,7 @@ bunx tauri build --bundles deb,appimage
 4. 关闭再启动，窗口大小和位置恢复。
 5. 卸载后确认 Vault 文件夹仍在。
 
-## 代码签名
+## 代码签名（后续版本）
 
 ### Windows
 
@@ -90,9 +102,9 @@ bunx tauri build --bundles dmg
 
 ### Linux
 
-deb / AppImage 默认不签名。需要校验时额外发布 SHA-256 校验和，或用 GPG 签名发布产物。
+AppImage / pacman 默认不签名。需要校验时额外发布 SHA-256 校验和，或用 GPG 签名发布产物。
 
-## 自动更新
+## 自动更新（后续版本）
 
 当前仓库还没有配置更新服务器，因此先保留手动下载安装。接入 Tauri updater 需要以下几步。
 

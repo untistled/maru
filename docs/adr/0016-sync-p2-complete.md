@@ -1,6 +1,7 @@
 # 0016 · 同步 P2：替换定序、维护重置、加入与 blob
 
 - 状态：已完成（M4 / A1 P2）
+- 0.1.0 测试版：实现保留，UI 与后台同步默认关闭；重新启用与验收见 `docs/sync-acceptance.md`。
 - 影响面：`sync.rs`、`vault.service.ts`、`sync/`、`settings/`、`docs/roadmap.md`
 
 ## 背景

@@ -1,6 +1,7 @@
 # 0013 · A1 文件同步：meta Y.Doc + 每设备追加日志
 
 - 状态：已接受（M4 / A1 P1）
+- 0.1.0 测试版：实现保留，UI 与后台同步默认关闭；重新启用与验收见 `docs/sync-acceptance.md`。
 - 影响面：`sync/`、`vault.service.ts`、`sync.rs`、`settings/`、`.maru/sync`、`.maru/yjs/meta.bin`
 
 ## 背景

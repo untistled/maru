@@ -14,7 +14,7 @@
 ## 当前基线
 
 - Angular 22.3 / TypeScript 6.0 / Tauri 2.13 / TipTap 3.35 / Bun 1.4 / Rust edition 2024。
-- 前端 115 个单测（core 27 + import 6 + base64 1 + yjs 5 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 6 + atlas 2 + onboarding 6 + sync 11 + demo 1 + 壳 1），Rust 45 个（44 通过 + 1 个 ignored 基准；含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
+- 前端 118 个单测（core 27 + import 6 + base64 1 + yjs 5 + export 2 + 编辑器 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 6 + atlas 2 + onboarding 6 + sync 14 + demo 1 + 壳 1），Rust 45 个（44 通过 + 1 个 ignored 基准；含 FTS5 中文、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
 - 真实 Flow、真实 Atlas、Document peek、停泊、线索、历史、Ctrl+K 搜索均已接线。
 - vault 目录：`nodes/*.json` + `graph.json` + `.maru/`（yjs、sync、journal、index.sqlite、backups、vault.json）。
 
@@ -88,6 +88,7 @@
    - P0（已完成）：每个 Node 一个文本 Y.Doc，JSON 变投影。
    - P1（已完成）：`meta` Y.Doc（边/状态/位置/标签/标题/墓碑）、本地 outbox、`<syncDir>/<vaultId>/updates/<deviceId>.log`、5 秒轮询、增量投影、双设备收敛测试。
    - P2（已完成）：outbox/共享日志 checkpoint 压缩与代次切换、替换快照定序、恢复/清理后 outbox 重置、空设备加入、附件 blob 传输、混合逻辑时钟；并发提升采用“最新替换快照胜出”的 LWW 收敛，不是块级移动 CRDT。
+   - 0.1.0 测试版：多设备同步暂不开放，UI 与后台轮询默认关闭；代码保留，重新启用与验收见 `docs/sync-acceptance.md`。
 2. 设置与备份（已完成）：快照列表 / 恢复、立即备份、tombstone 清理；同步诊断已接入设置面板。
 3. **外观与窗口修饰（已完成）**：系统原生标题栏偏空，改为 Maru 自定义窗口 chrome，并按简洁原则收口布局。
    - 已完成：Windows/Linux `decorations: false`，topbar 兼作标题栏；拖拽区、双击最大化、最小化/最大化/关闭；macOS 保留原生 chrome。
@@ -109,9 +110,11 @@
    - 已完成：Flow/Atlas Lighthouse Accessibility 1.0；对比度、焦点、菜单焦点和键盘路径已修。
    - 发布 QA 待做：NVDA / VoiceOver 真机走查。
 5. **发布准备（进行中）**：打包签名、自动更新、引导、性能与无障碍、reduced motion。
-   - 已完成：Windows NSIS 本地 release 构建（`Maru_0.1.0_x64-setup.exe`，当前用户安装、中英双语、禁止降级）；Linux deb / AppImage 与 bundle 元数据已配置；发布与回滚流程见 `docs/release.md`。
-   - 待做：Windows / macOS 代码签名与公证（当前安装包 `NotSigned`）；Tauri updater 的密钥、更新源和升级演练。
-   - 已完成：首次引导（两视图、快捷键、同步文件夹、主题、示例 Vault）、设置里的主题与引导入口、`prefers-reduced-motion`。
+   - 已完成：Windows NSIS 本地 release 构建（当前用户安装、中英双语、禁止降级）；Linux 由维护者在 Arch 上构建；发布与回滚流程见 `docs/release.md`。
+   - 0.1.0 测试版范围：Windows 10/11 x64 未签名 NSIS + Linux AppImage / pacman；不发布 macOS；手动从 GitHub Releases 下载，不带自动更新。
+   - 待做：Windows / macOS 代码签名与公证；Tauri updater 的密钥、更新源和升级演练。
+   - 已完成：首次引导（两视图、快捷键、Vault 与备份、主题、示例 Vault）、设置里的主题与引导入口、`prefers-reduced-motion`。
+   - 已完成：包名 `io.github.untistled.maru`，代码 AGPL-3.0-only，文档与截图 CC BY 4.0。
    - 已完成：5,000 / 10,000 节点大 Vault 基准（`docs/performance.md`），启动、搜索、写回都在阈值内。
    - 发布 QA 待做：NVDA / VoiceOver 真机走查，清单见 `docs/accessibility.md`。
 
