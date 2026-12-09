@@ -1,15 +1,14 @@
 import {
-  AfterViewInit,
   Component,
   ElementRef,
   HostListener,
-  OnDestroy,
   OnInit,
   ViewChild,
   computed,
   effect,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { WindowChrome } from '../chrome/window-chrome';
@@ -40,7 +39,7 @@ interface PlacedNode {
   templateUrl: './flow-real.html',
   styleUrl: './flow-real.scss',
 })
-export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
+export class FlowReal implements OnInit {
   readonly vault = inject(VaultService);
   readonly store = inject(WorkbenchStore);
   readonly commands = inject(HistoryService);
@@ -76,10 +75,9 @@ export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
   readonly childScroll = signal(0);
   private searchTimer: number | null = null;
   private searchSeq = 0;
-  private resizeObserver?: ResizeObserver;
 
-  @ViewChild('flowStage')
-  private flowStage?: ElementRef<HTMLElement>;
+  /** Appears after the vault loads, so observe it as a signal, not once. */
+  private readonly flowStage = viewChild<ElementRef<HTMLElement>>('flowStage');
 
   @ViewChild('parkInput')
   private parkInput?: ElementRef<HTMLInputElement>;
@@ -236,6 +234,24 @@ export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
         queueMicrotask(() => this.togglePark());
       }
     });
+
+    effect((onCleanup) => {
+      const element = this.flowStage()?.nativeElement;
+      if (!element) {
+        return;
+      }
+
+      const measure = (): void => this.stageHeight.set(element.getBoundingClientRect().height);
+      measure();
+
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      onCleanup(() => observer.disconnect());
+    });
   }
 
   ngOnInit(): void {
@@ -259,26 +275,6 @@ export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
     void this.vault.refresh().then(() => {
       this.store.hydrate();
     });
-  }
-
-  ngAfterViewInit(): void {
-    const element = this.flowStage?.nativeElement;
-
-    if (!element) {
-      return;
-    }
-
-    const measure = (): void => this.stageHeight.set(element.getBoundingClientRect().height);
-    measure();
-
-    if (typeof ResizeObserver !== 'undefined') {
-      this.resizeObserver = new ResizeObserver(measure);
-      this.resizeObserver.observe(element);
-    }
-  }
-
-  ngOnDestroy(): void {
-    this.resizeObserver?.disconnect();
   }
 
   async openVault(): Promise<void> {
