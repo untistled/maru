@@ -283,6 +283,7 @@
                   <button
                     type="button"
                     class="node parent"
+                    [attr.data-node-id]="placed.node.id"
                     (click)="focus(placed.node.id)"
                     (dblclick)="openDoc(placed.node.id)"
                     (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
@@ -299,6 +300,7 @@
               <button
                 type="button"
                 class="node assoc"
+                [attr.data-node-id]="placed.node.id"
                 [style.left.%]="placed.x"
                 [style.top.%]="placed.y"
                 (click)="focus(placed.node.id)"
@@ -333,6 +335,7 @@
                   <button
                     type="button"
                     class="node child"
+                    [attr.data-node-id]="placed.node.id"
                     (click)="focus(placed.node.id)"
                     (dblclick)="openDoc(placed.node.id)"
                     (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
@@ -348,6 +351,7 @@
             <button
               type="button"
               class="node focus"
+              [attr.data-node-id]="l.focus.id"
               style="left: 43%; top: 50%"
               (click)="focus(l.focus.id)"
               (dblclick)="openDoc(l.focus.id)"

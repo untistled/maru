@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, HostListener, inject } from '@angular/core';
 import { NodeMenuService } from './node-menu.service';
 
 @Component({
@@ -11,6 +11,7 @@ import { NodeMenuService } from './node-menu.service';
         [style.left.px]="hover.x"
         [style.top.px]="hover.y"
         aria-label="节点操作"
+        aria-haspopup="menu"
         title="节点操作"
         (pointerenter)="menu.keepHover()"
         (pointerleave)="menu.leave()"
@@ -49,4 +50,29 @@ import { NodeMenuService } from './node-menu.service';
 })
 export class NodeMenu {
   readonly menu = inject(NodeMenuService);
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.menu.menu()) {
+      this.menu.close();
+      event.preventDefault();
+      return;
+    }
+
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) {
+      return;
+    }
+
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const card = active?.closest<HTMLElement>('[data-node-id]');
+    const id = card?.dataset['nodeId'];
+
+    if (!card || !id) {
+      return;
+    }
+
+    const rect = card.getBoundingClientRect();
+    this.menu.openById(id, rect.right - 12, rect.top + 12);
+    event.preventDefault();
+  }
 }

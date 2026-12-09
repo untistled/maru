@@ -136,6 +136,7 @@
                 <button
                   type="button"
                   class="atlas-card atlas-node"
+                  [attr.data-node-id]="placed.node.id"
                   [class.question]="placed.node.kind === 'question'"
                   [class.source]="placed.node.kind === 'source'"
                   [class.parked]="placed.node.status === 'parked'"

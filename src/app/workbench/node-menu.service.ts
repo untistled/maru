@@ -61,13 +61,25 @@ export class NodeMenuService {
 
   open(node: NodeSummary, event: MouseEvent | PointerEvent): void {
     event.preventDefault();
+    this.openAt(node, event.clientX, event.clientY);
+  }
+
+  openAt(node: NodeSummary, x: number, y: number): void {
     this.cancelHide();
     this.hover.set(null);
     this.menu.set({
       node,
-      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 220)),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 280)),
+      x: Math.max(8, Math.min(x, window.innerWidth - 220)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 280)),
     });
+  }
+
+  openById(id: string, x: number, y: number): void {
+    const node = this.vault.nodes().find((candidate) => candidate.id === id);
+
+    if (node) {
+      this.openAt(node, x, y);
+    }
   }
 
   openFromHover(): void {
