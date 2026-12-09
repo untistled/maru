@@ -29,6 +29,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Maru",
+    "copyright": "© 2026 Maru",
+    "category": "Productivity",
+    "shortDescription": "A quiet, offline, graph-first thinking tool.",
+    "longDescription": "Maru is a local-first thinking tool for connecting notes and following trains of thought. No accounts, no cloud, no AI.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

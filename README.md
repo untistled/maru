@@ -9,6 +9,8 @@ Maru 想解决的不是“怎么画一张更漂亮的思维导图”，而是：
 
 当前仓库是 **M0–M3 已完成、M4 进行中**：默认入口是真实 Flow（Tauri 里用 vault 数据），顶部可切到真实 Atlas；静态视觉壳保留在 `?mockup=1`。M1 的 core domain、vault repository、真实 TipTap 编辑器、Flow/线索/停泊/历史都已落地；M2 的 Atlas 第一版和 SQLite FTS5 搜索、M3 的导入/提升/撤销/快照、M4 的 Y.Doc 文本真相与 A1 文件同步都已接。
 
+发布构建、签名、自动更新预留步骤和回滚方式见 [`docs/release.md`](docs/release.md)。
+
 ## 预览
 
 | Flow                                                 | Atlas                                                          |

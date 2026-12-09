@@ -14,5 +14,8 @@
         "decorations": false
       }
     ]
+  },
+  "bundle": {
+    "targets": ["deb", "appimage"]
   }
 }

@@ -108,7 +108,11 @@
    - 已完成：Atlas 自由位置卡片碰撞避让（拖动中的卡片不强制移动）。
    - 已完成：Flow/Atlas Lighthouse Accessibility 1.0；对比度、焦点、菜单焦点和键盘路径已修。
    - 发布 QA 待做：NVDA / VoiceOver 真机走查。
-5. 打包签名、自动更新、引导、性能与无障碍、reduced motion。
+5. **发布准备（进行中）**：打包签名、自动更新、引导、性能与无障碍、reduced motion。
+   - 已完成：Windows NSIS 本地 release 构建（`Maru_0.1.0_x64-setup.exe`，当前用户安装、中英双语、禁止降级）；Linux deb / AppImage 与 bundle 元数据已配置；发布与回滚流程见 `docs/release.md`。
+   - 待做：Windows / macOS 代码签名与公证（当前安装包 `NotSigned`）；Tauri updater 的密钥、更新源和升级演练。
+   - 待做：首次引导（空状态、示例 Vault、快捷键、同步目录说明、主题入口）。
+   - 待做：大 Vault 性能基准、NVDA / VoiceOver 走查、reduced motion 收口。
 
 ## 不变量
 
