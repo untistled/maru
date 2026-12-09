@@ -279,22 +279,24 @@
                 aria-label="父节点"
                 (scroll)="parentScroll.set($any($event.target).scrollTop)"
               >
-                @for (placed of l.parents; track placed.node.id) {
-                  <button
-                    type="button"
-                    class="node parent"
-                    [attr.data-node-id]="placed.node.id"
-                    (click)="focus(placed.node.id)"
-                    (dblclick)="openDoc(placed.node.id)"
-                    (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
-                    (pointerleave)="nodeMenu.leave()"
-                    (focus)="nodeMenu.hoverNode(placed.node, $event)"
-                    (blur)="nodeMenu.leave()"
-                    (contextmenu)="nodeMenu.open(placed.node, $event)"
-                  >
-                    <span class="node-title">{{ placed.node.title }}</span>
-                  </button>
-                }
+                <div class="flow-column-inner">
+                  @for (placed of l.parents; track placed.node.id) {
+                    <button
+                      type="button"
+                      class="node parent"
+                      [attr.data-node-id]="placed.node.id"
+                      (click)="focus(placed.node.id)"
+                      (dblclick)="openDoc(placed.node.id)"
+                      (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
+                      (pointerleave)="nodeMenu.leave()"
+                      (focus)="nodeMenu.hoverNode(placed.node, $event)"
+                      (blur)="nodeMenu.leave()"
+                      (contextmenu)="nodeMenu.open(placed.node, $event)"
+                    >
+                      <span class="node-title">{{ placed.node.title }}</span>
+                    </button>
+                  }
+                </div>
               </div>
             }
 
@@ -335,22 +337,24 @@
                 aria-label="子节点"
                 (scroll)="childScroll.set($any($event.target).scrollTop)"
               >
-                @for (placed of l.children; track placed.node.id) {
-                  <button
-                    type="button"
-                    class="node child"
-                    [attr.data-node-id]="placed.node.id"
-                    (click)="focus(placed.node.id)"
-                    (dblclick)="openDoc(placed.node.id)"
-                    (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
-                    (pointerleave)="nodeMenu.leave()"
-                    (focus)="nodeMenu.hoverNode(placed.node, $event)"
-                    (blur)="nodeMenu.leave()"
-                    (contextmenu)="nodeMenu.open(placed.node, $event)"
-                  >
-                    <span class="node-title">{{ placed.node.title }}</span>
-                  </button>
-                }
+                <div class="flow-column-inner">
+                  @for (placed of l.children; track placed.node.id) {
+                    <button
+                      type="button"
+                      class="node child"
+                      [attr.data-node-id]="placed.node.id"
+                      (click)="focus(placed.node.id)"
+                      (dblclick)="openDoc(placed.node.id)"
+                      (pointerenter)="nodeMenu.hoverNode(placed.node, $event)"
+                      (pointerleave)="nodeMenu.leave()"
+                      (focus)="nodeMenu.hoverNode(placed.node, $event)"
+                      (blur)="nodeMenu.leave()"
+                      (contextmenu)="nodeMenu.open(placed.node, $event)"
+                    >
+                      <span class="node-title">{{ placed.node.title }}</span>
+                    </button>
+                  }
+                </div>
               </div>
             }
 

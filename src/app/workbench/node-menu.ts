@@ -19,7 +19,11 @@ import { NodeMenuService } from './node-menu.service';
         (blur)="menu.leave()"
         (click)="menu.openFromHover()"
       >
-        ⋯
+        <svg class="more-dots" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="3" cy="8" r="1.15" />
+          <circle cx="8" cy="8" r="1.15" />
+          <circle cx="13" cy="8" r="1.15" />
+        </svg>
       </button>
     }
 

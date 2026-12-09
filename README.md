@@ -88,7 +88,7 @@ bunx tauri build --bundles appimage,deb
 - [x] Tauri vault repository 基础版：打开/创建 vault、`nodes/*.json`、`graph.json`、原子写、journal、watcher。
 - [x] 44 个 Rust vault 测试（含 FTS5 中文搜索、单一写入口、临时文件过滤、线程恢复、提升事务、反向链接、块级检索、每日快照、相机与节点位置、tombstone、WAL 重放、快照恢复与清理、Y.Doc 二进制读写、同步 outbox/偏移、设备迁移与 checkpoint 压缩）。
 - [x] TipTap Node ↔ doc 转换 + 真实编辑器（Vault spike 的 Editor tab）。
-- [x] core 27 + import 6 + base64 1 + yjs 5 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 2 + atlas 2 + sync 11 + demo 1 + shell 1 = 105 个前端单测。
+- [x] core 27 + import 6 + base64 1 + yjs 5 + export 2 + editor 9 + outline 10 + schema 5 + camera 7 + views 3 + history 4 + capture 2 + workbench 7 + flow 3 + atlas 2 + sync 11 + demo 1 + shell 1 = 106 个前端单测。
 - [x] Flow 真实数据基础版：nodes/edges、1 跳邻居、聚焦、新想法/子节点。
 - [x] 线索 breadcrumb + 同层岔路下拉 + 返回。
 - [x] 关联节点创建（`relates` / `opposes` / `answers` / `cites`）。
@@ -155,7 +155,7 @@ Vault spike 的 Editor tab 现在就是真实 TipTap 编辑器：
 - 块被删除时不是硬删，而是写 `deletedAt` tombstone。
 - `inline` 保存 TipTap inline JSON（marks / block refs / node links）；`content` 保存纯文本，供搜索。
 - 切换 Editor → JSON 前会先 flush 保存。
-- 8 个 Node↔doc 转换测试 + 1 个编辑器装配测试；前端总计 105 tests。
+- 8 个 Node↔doc 转换测试 + 1 个编辑器装配测试；前端总计 106 tests。
 
 ## M1 真实 Flow
 

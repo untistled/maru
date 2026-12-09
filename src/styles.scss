@@ -446,10 +446,17 @@ button:focus-visible {
   border-radius: 50%;
   background: var(--surface);
   color: var(--muted);
-  font-size: 13px;
+  padding: 0;
   line-height: 1;
   box-shadow: var(--shadow-sm);
   cursor: pointer;
+}
+
+.node-hover-more .more-dots {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
 }
 
 .node-hover-more:hover {
@@ -941,10 +948,9 @@ app-window-controls {
   top: 16%;
   z-index: 2;
   display: flex;
-  width: 24%;
+  width: 20%;
   height: 68%;
   flex-direction: column;
-  gap: 10px;
   padding: 10px 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -979,12 +985,21 @@ app-window-controls {
   background: transparent;
 }
 
+/* A short column centers on the focus; `auto` margins collapse once it scrolls. */
+.flow-column-inner {
+  display: flex;
+  width: 100%;
+  margin: auto 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .flow-parents {
-  left: 7%;
+  left: 5%;
 }
 
 .flow-children {
-  left: 69%;
+  left: 71%;
 }
 
 .flow-column .node {
@@ -992,8 +1007,46 @@ app-window-controls {
   left: auto;
   top: auto;
   width: 100%;
+  height: 66px;
   flex: 0 0 auto;
+  justify-content: center;
+  padding: 10px 14px;
+  overflow: hidden;
   transform: none;
+}
+
+.flow-column .node .node-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Column cards fade in place; the global enter animation would shift them. */
+.flow-column .node {
+  animation: column-node-in 0.3s var(--ease) backwards;
+}
+
+.flow-column .node.parent {
+  animation-name: column-parent-in;
+}
+
+@keyframes column-node-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes column-parent-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.68;
+  }
 }
 
 .flow-column .node:hover {

@@ -198,7 +198,7 @@ export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
       return null;
     }
 
-    const parents = placeScrollColumn(this.parents(), 19, this.parentScroll(), this.stageHeight());
+    const parents = placeScrollColumn(this.parents(), 15, this.parentScroll(), this.stageHeight());
     const children = placeScrollColumn(this.children(), 81, this.childScroll(), this.stageHeight());
     const assoc = placeAssociations(this.associations());
     const associations = assoc.placed;
@@ -937,11 +937,14 @@ export class FlowReal implements OnInit, AfterViewInit, OnDestroy {
 
 const COLUMN_TOP = 0.16;
 const COLUMN_HEIGHT = 0.68;
-const COLUMN_ROW = 76;
+const COLUMN_PAD = 10;
+const COLUMN_CARD = 66;
+const COLUMN_GAP = 10;
 
 /**
- * Column cards are laid out in a scroll viewport of fixed row height. Edges
- * use the resulting centers, so scrolling the column moves its edges too.
+ * Column cards keep a fixed height so edges always attach to the same rows.
+ * A short column centers itself vertically on the focus; a long one anchors
+ * to the top and scrolls. The returned centers match the flex layout.
  */
 export function placeScrollColumn(
   nodes: NodeSummary[],
@@ -958,9 +961,13 @@ export function placeScrollColumn(
   }
 
   const top = stageHeight * COLUMN_TOP;
+  const viewport = stageHeight * COLUMN_HEIGHT;
+  const content = nodes.length * COLUMN_CARD + (nodes.length - 1) * COLUMN_GAP;
+  const free = viewport - COLUMN_PAD * 2 - content;
+  const offset = free > 0 ? free / 2 : -scrollTop;
 
   return nodes.map((node, index) => {
-    const center = top + index * COLUMN_ROW + COLUMN_ROW / 2 - scrollTop;
+    const center = top + COLUMN_PAD + offset + index * (COLUMN_CARD + COLUMN_GAP) + COLUMN_CARD / 2;
     return { node, x, y: (center / stageHeight) * 100 };
   });
 }
